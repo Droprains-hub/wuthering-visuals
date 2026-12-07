@@ -14,14 +14,24 @@ public final class GameServerTest {
                 "/storage/emulated/0/Android/data/com.kurogame.mingchao.bilibili/files/UE4Game/Client/Client/Saved/Config/Android",
                 server.getConfigDirectory());
         assertEquals(
-                "/storage/emulated/0/Download/Wuwa CFBP/Backup/com.kurogame.mingchao.bilibili",
-                server.getBackupDirectory());
+                "/storage/emulated/0/Android/data/com.kurogame.mingchao.bilibili/files/UE4Game/Client",
+                server.getClientDirectory());
         assertEquals(
-                "/storage/emulated/0/Download/Wuwa CFBP/ManualBackup/com.kurogame.mingchao.bilibili",
-                server.getManualBackupDirectory());
-        assertEquals(
-                "/storage/emulated/0/Download/鸣潮画质助手/Backup/com.kurogame.mingchao.bilibili",
-                server.getLegacyBackupDirectory());
+                "/storage/emulated/0/Android/data/com.kurogame.mingchao.bilibili/files",
+                server.getFilesDirectory());
         assertNull(GameServer.fromPackageName("not.a.game"));
+    }
+
+    @Test
+    public void everyServerBuildsItsOwnClientDirectory() {
+        for (GameServer server : GameServer.values()) {
+            assertEquals(
+                    "/storage/emulated/0/Android/data/" + server.getPackageName()
+                            + "/files/UE4Game/Client",
+                    server.getClientDirectory());
+            assertEquals(
+                    "/storage/emulated/0/Android/data/" + server.getPackageName() + "/files",
+                    server.getFilesDirectory());
+        }
     }
 }

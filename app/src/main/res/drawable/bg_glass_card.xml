@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 默认卡片：纯白底 + 18dp 圆角 + 1dp 极淡描边（跟随动态取色的 surface 槽位）。 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/wuwa_card_fill" />
+    <corners android:radius="18dp" />
+    <stroke
+        android:width="1dp"
+        android:color="@color/wuwa_card_stroke" />
+</shape>

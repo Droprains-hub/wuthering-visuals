@@ -54,7 +54,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             app:cardBackgroundColor="?attr/colorPrimaryContainer"
-            app:cardCornerRadius="11dp"
+            app:cardCornerRadius="12dp"
             app:cardElevation="0dp">
 
             <TextView

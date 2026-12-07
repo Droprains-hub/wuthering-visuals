@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 方案卡（免 Root / Root）：选中为主色容器底 + 2dp 主色描边。 -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_selected="true">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="@color/wuwa_scheme_bg"
+                android:startColor="?attr/colorPrimaryContainer"
+                android:type="linear" />
+            <corners android:radius="22dp" />
+            <stroke
+                android:width="2dp"
+                android:color="?attr/colorPrimary" />
+        </shape>
+    </item>
+    <item>
+        <ripple android:color="@color/wuwa_ripple">
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="@color/wuwa_scheme_bg" />
+                    <corners android:radius="22dp" />
+                    <stroke
+                        android:width="1dp"
+                        android:color="@color/wuwa_card_stroke" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+</selector>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="tablet_workspace">false</bool>
+    <dimen name="tablet_workspace_max_width">1200dp</dimen>
+    <dimen name="tablet_column_gap">24dp</dimen>
+    <dimen name="tablet_config_footer_space">90dp</dimen>
+    <dimen name="config_scroll_bottom_padding">96dp</dimen>
+    <dimen name="home_permission_card_spacing">16dp</dimen>
+    <dimen name="config_performance_heading_spacing">26dp</dimen>
+
+    <style name="TextAppearance.WuWa.TabletSectionTitle" parent="TextAppearance.WuWa.SectionTitle">
+        <item name="android:visibility">gone</item>
+    </style>
+
+    <style name="Widget.WuWa.ConfigActions" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">bottom</item>
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:layout_marginEnd">16dp</item>
+        <item name="android:layout_marginBottom">16dp</item>
+        <item name="android:elevation">10dp</item>
+    </style>
+</resources>

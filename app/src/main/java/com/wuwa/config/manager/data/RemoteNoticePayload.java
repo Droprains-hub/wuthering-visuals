@@ -2,25 +2,41 @@ package com.wuwa.config.manager.data;
 
 import androidx.annotation.Nullable;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /** Parsed, immutable remote announcement and update configuration. */
 public final class RemoteNoticePayload {
     private final int schema;
     private final String revision;
-    @Nullable private final Announcement announcement;
-    @Nullable private final Update update;
+    private final List<Announcement> announcements;
+    private final List<Update> updates;
     @Nullable private final SecurityMode securityMode;
+    @Nullable private final Onboarding onboarding;
 
     public RemoteNoticePayload(
             int schema,
             String revision,
-            @Nullable Announcement announcement,
-            @Nullable Update update,
+            List<Announcement> announcements,
+            List<Update> updates,
             @Nullable SecurityMode securityMode) {
+        this(schema, revision, announcements, updates, securityMode, null);
+    }
+
+    public RemoteNoticePayload(
+            int schema,
+            String revision,
+            List<Announcement> announcements,
+            List<Update> updates,
+            @Nullable SecurityMode securityMode,
+            @Nullable Onboarding onboarding) {
         this.schema = schema;
         this.revision = revision;
-        this.announcement = announcement;
-        this.update = update;
+        this.announcements = Collections.unmodifiableList(new ArrayList<>(announcements));
+        this.updates = Collections.unmodifiableList(new ArrayList<>(updates));
         this.securityMode = securityMode;
+        this.onboarding = onboarding;
     }
 
     public int getSchema() {
@@ -33,12 +49,20 @@ public final class RemoteNoticePayload {
 
     @Nullable
     public Announcement getAnnouncement() {
-        return announcement;
+        return announcements.isEmpty() ? null : announcements.get(0);
+    }
+
+    public List<Announcement> getAnnouncements() {
+        return announcements;
     }
 
     @Nullable
     public Update getUpdate() {
-        return update;
+        return updates.isEmpty() ? null : updates.get(0);
+    }
+
+    public List<Update> getUpdates() {
+        return updates;
     }
 
     @Nullable
@@ -46,11 +70,79 @@ public final class RemoteNoticePayload {
         return securityMode;
     }
 
+    @Nullable
+    public Onboarding getOnboarding() {
+        return onboarding;
+    }
+
+    /** Server-delivered onboarding pages, shown in the first-run dialog or as a startup notice. */
+    public static final class Onboarding {
+        private final String id;
+        private final boolean enabled;
+        private final String displayPolicy;
+        private final String effectiveAt;
+        private final String expiresAt;
+        private final long minVersionCode;
+        private final long maxVersionCode;
+        private final String title;
+        private final String acceptLabel;
+        private final boolean requireMathChallenge;
+        private final List<Page> pages;
+
+        public Onboarding(
+                String id,
+                boolean enabled,
+                String displayPolicy,
+                String effectiveAt,
+                String expiresAt,
+                long minVersionCode,
+                long maxVersionCode,
+                String title,
+                String acceptLabel,
+                boolean requireMathChallenge,
+                List<Page> pages) {
+            this.id = id;
+            this.enabled = enabled;
+            this.displayPolicy = displayPolicy;
+            this.effectiveAt = effectiveAt;
+            this.expiresAt = expiresAt;
+            this.minVersionCode = minVersionCode;
+            this.maxVersionCode = maxVersionCode;
+            this.title = title;
+            this.acceptLabel = acceptLabel;
+            this.requireMathChallenge = requireMathChallenge;
+            this.pages = Collections.unmodifiableList(new ArrayList<>(pages));
+        }
+
+        public String getId() { return id; }
+        public boolean isEnabled() { return enabled; }
+        public String getDisplayPolicy() { return displayPolicy; }
+        public String getEffectiveAt() { return effectiveAt; }
+        public String getExpiresAt() { return expiresAt; }
+        public long getMinVersionCode() { return minVersionCode; }
+        public long getMaxVersionCode() { return maxVersionCode; }
+        public String getTitle() { return title; }
+        public String getAcceptLabel() { return acceptLabel; }
+        public boolean isRequireMathChallenge() { return requireMathChallenge; }
+        public List<Page> getPages() { return pages; }
+
+        public static final class Page {
+            private final String title;
+            private final String body;
+
+            public Page(String title, String body) {
+                this.title = title;
+                this.body = body;
+            }
+
+            public String getTitle() { return title; }
+            public String getBody() { return body; }
+        }
+    }
+
     public static final class SecurityMode {
         private final String id;
         private final boolean enabled;
-        private final String mode;
-        private final String level;
         private final String title;
         private final String content;
         private final String publishedAt;
@@ -58,19 +150,16 @@ public final class RemoteNoticePayload {
         private final String expiresAt;
         private final String downloadUrl;
         private final boolean allowLogExport;
-        private final boolean allowRotationRecovery;
         private final long minimumVersionCode;
         private final long maximumVersionCode;
 
-        public SecurityMode(String id, boolean enabled, String mode, String level,
-                String title, String content, String publishedAt, String effectiveAt,
+        public SecurityMode(String id, boolean enabled, String title, String content,
+                String publishedAt, String effectiveAt,
                 String expiresAt, String downloadUrl, boolean allowLogExport,
-                boolean allowRotationRecovery, long minimumVersionCode,
+                long minimumVersionCode,
                 long maximumVersionCode) {
             this.id = id;
             this.enabled = enabled;
-            this.mode = mode;
-            this.level = level;
             this.title = title;
             this.content = content;
             this.publishedAt = publishedAt;
@@ -78,15 +167,12 @@ public final class RemoteNoticePayload {
             this.expiresAt = expiresAt;
             this.downloadUrl = downloadUrl;
             this.allowLogExport = allowLogExport;
-            this.allowRotationRecovery = allowRotationRecovery;
             this.minimumVersionCode = minimumVersionCode;
             this.maximumVersionCode = maximumVersionCode;
         }
 
         public String getId() { return id; }
         public boolean isEnabled() { return enabled; }
-        public String getMode() { return mode; }
-        public String getLevel() { return level; }
         public String getTitle() { return title; }
         public String getContent() { return content; }
         public String getPublishedAt() { return publishedAt; }
@@ -94,7 +180,6 @@ public final class RemoteNoticePayload {
         public String getExpiresAt() { return expiresAt; }
         public String getDownloadUrl() { return downloadUrl; }
         public boolean isLogExportAllowed() { return allowLogExport; }
-        public boolean isRotationRecoveryAllowed() { return allowRotationRecovery; }
         public long getMinimumVersionCode() { return minimumVersionCode; }
         public long getMaximumVersionCode() { return maximumVersionCode; }
     }
@@ -106,7 +191,6 @@ public final class RemoteNoticePayload {
         private final String content;
         private final String publishedAt;
         private final String displayPolicy;
-        private final String type;
         private final String effectiveAt;
         private final String expiresAt;
         private final String highlightText;
@@ -114,6 +198,7 @@ public final class RemoteNoticePayload {
         private final String actionLabel;
         private final String actionUrl;
         private final boolean actionConfirm;
+        private final int priority;
 
         public Announcement(
                 String id,
@@ -122,21 +207,20 @@ public final class RemoteNoticePayload {
                 String content,
                 String publishedAt,
                 String displayPolicy,
-                String type,
                 String effectiveAt,
                 String expiresAt,
                 String highlightText,
                 String highlightColor,
                 String actionLabel,
                 String actionUrl,
-                boolean actionConfirm) {
+                boolean actionConfirm,
+                int priority) {
             this.id = id;
             this.enabled = enabled;
             this.title = title;
             this.content = content;
             this.publishedAt = publishedAt;
             this.displayPolicy = displayPolicy;
-            this.type = type;
             this.effectiveAt = effectiveAt;
             this.expiresAt = expiresAt;
             this.highlightText = highlightText;
@@ -144,6 +228,7 @@ public final class RemoteNoticePayload {
             this.actionLabel = actionLabel;
             this.actionUrl = actionUrl;
             this.actionConfirm = actionConfirm;
+            this.priority = priority;
         }
 
         public String getId() {
@@ -168,10 +253,6 @@ public final class RemoteNoticePayload {
 
         public String getDisplayPolicy() {
             return displayPolicy;
-        }
-
-        public String getType() {
-            return type;
         }
 
         public String getEffectiveAt() {
@@ -200,6 +281,10 @@ public final class RemoteNoticePayload {
 
         public boolean isActionConfirm() {
             return actionConfirm;
+        }
+
+        public int getPriority() {
+            return priority;
         }
     }
 
