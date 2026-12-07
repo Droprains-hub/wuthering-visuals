@@ -1,6 +1,73 @@
+import java.security.SecureRandom
+import java.util.Base64
+import java.util.Locale
+import java.util.Properties
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+import java.nio.charset.StandardCharsets
+import java.net.URI
+
 plugins {
     id 'com.android.application'
 }
+
+def localBuildProperties = new Properties()
+def localBuildPropertiesFile = rootProject.file('local.properties')
+if (localBuildPropertiesFile.isFile()) {
+    localBuildPropertiesFile.withInputStream { localBuildProperties.load(it) }
+}
+def noticeEndpoint = (System.getenv('WUWA_NOTICE_ENDPOINT')
+        ?: localBuildProperties.getProperty('wuwa.notice.endpoint', '')).trim()
+def noticeFallbackEndpoint = (System.getenv('WUWA_NOTICE_FALLBACK_ENDPOINT')
+        ?: localBuildProperties.getProperty('wuwa.notice.fallbackEndpoint', '')).trim()
+def analyticsEndpoint = (System.getenv('WUWA_ANALYTICS_ENDPOINT')
+        ?: localBuildProperties.getProperty('wuwa.analytics.endpoint', '')).trim()
+if (!analyticsEndpoint && noticeEndpoint) {
+    URI noticeUri = new URI(noticeEndpoint)
+    analyticsEndpoint = new URI(
+            noticeUri.scheme, null, noticeUri.host, noticeUri.port,
+            '/api/analytics/active', null, null).toString()
+}
+def validateHttpsEndpoint = { String label, String rawValue ->
+    if (!rawValue) return
+    URI uri
+    try {
+        uri = new URI(rawValue)
+    } catch (Exception error) {
+        throw new GradleException("${label} is not a valid URI", error)
+    }
+    if (!'https'.equalsIgnoreCase(uri.scheme) || !uri.host || uri.userInfo) {
+        throw new GradleException("${label} must be an HTTPS URI without credentials")
+    }
+}
+validateHttpsEndpoint('WUWA_NOTICE_ENDPOINT', noticeEndpoint)
+validateHttpsEndpoint('WUWA_NOTICE_FALLBACK_ENDPOINT', noticeFallbackEndpoint)
+validateHttpsEndpoint('WUWA_ANALYTICS_ENDPOINT', analyticsEndpoint)
+
+def newConfigKey = {
+    byte[] key = new byte[32]
+    new SecureRandom().nextBytes(key)
+    return key
+}
+
+def wrapConfigKey = { byte[] key ->
+    byte[] mask = new byte[key.length]
+    new SecureRandom().nextBytes(mask)
+    byte[] wrapped = new byte[key.length]
+    for (int index = 0; index < key.length; index++) {
+        wrapped[index] = (byte) (key[index] ^ mask[index])
+    }
+    return [
+            mask: Base64.encoder.encodeToString(mask),
+            wrapped: Base64.encoder.encodeToString(wrapped)
+    ]
+}
+
+def debugRawConfigKey = newConfigKey()
+def releaseRawConfigKey = newConfigKey()
+def debugConfigKey = wrapConfigKey(debugRawConfigKey)
+def releaseConfigKey = wrapConfigKey(releaseRawConfigKey)
 
 android {
     namespace 'com.wuwa.config.manager'
@@ -10,9 +77,16 @@ android {
         applicationId 'com.wuwa.config.manager'
         minSdk 24
         targetSdk 36
-        versionCode 1
-        versionName '1.0'
+        // versionName may restart at 1.0 for the stable release, but Android
+        // requires versionCode to stay above every previously distributed beta.
+        versionCode 3861
+        versionName '3.8.6.1'
         buildConfigField 'int', 'PRESET_REVISION', '1'
+        // Public source contains no production server address. CI/release machines inject it
+        // through WUWA_NOTICE_ENDPOINT or local.properties (wuwa.notice.endpoint).
+        resValue 'string', 'remote_notice_endpoint', noticeEndpoint
+        resValue 'string', 'remote_notice_fallback_endpoint', noticeFallbackEndpoint
+        resValue 'string', 'remote_analytics_endpoint', analyticsEndpoint
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
@@ -20,11 +94,19 @@ android {
     buildTypes {
         debug {
             buildConfigField 'boolean', 'ENABLE_DEBUG_LOGS', 'true'
+            buildConfigField 'String', 'CONFIG_KEY_MASK_B64',
+                    "\"${debugConfigKey.mask}\""
+            buildConfigField 'String', 'CONFIG_KEY_WRAPPED_B64',
+                    "\"${debugConfigKey.wrapped}\""
         }
         release {
             debuggable false
             jniDebuggable false
             buildConfigField 'boolean', 'ENABLE_DEBUG_LOGS', 'false'
+            buildConfigField 'String', 'CONFIG_KEY_MASK_B64',
+                    "\"${releaseConfigKey.mask}\""
+            buildConfigField 'String', 'CONFIG_KEY_WRAPPED_B64',
+                    "\"${releaseConfigKey.wrapped}\""
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -41,6 +123,19 @@ android {
         buildConfig true
     }
 
+    androidResources {
+        // Only Simplified Chinese ships; library translations for other locales are stripped so
+        // an English system never leaves a half-translated UI behind.
+        localeFilters += ['zh']
+    }
+
+    sourceSets {
+        debug.assets.srcDir(layout.buildDirectory.dir(
+                'generated/encryptedConfigAssets/debug'))
+        release.assets.srcDir(layout.buildDirectory.dir(
+                'generated/encryptedConfigAssets/release'))
+    }
+
     packaging {
         resources.excludes += '/META-INF/{AL2.0,LGPL2.1}'
     }
@@ -51,11 +146,126 @@ android {
     }
 }
 
+gradle.taskGraph.whenReady { graph ->
+    boolean createsReleaseApk = graph.allTasks.any { task ->
+        task.project == project && task.name.toLowerCase(Locale.ROOT).contains('release')
+                && (task.name.toLowerCase(Locale.ROOT).contains('assemble')
+                || task.name.toLowerCase(Locale.ROOT).contains('package'))
+    }
+    if (createsReleaseApk && !noticeEndpoint) {
+        throw new GradleException('Release build requires WUWA_NOTICE_ENDPOINT or '
+                + 'wuwa.notice.endpoint in local.properties')
+    }
+}
+
+
+
+
+def configAssetMappings = [
+    // Three tiers ship their own Engine.ini + DeviceProfiles.ini + UE4CommandLine.txt.
+    // GameUserSettings.ini is shared under common/ and written for every tier.
+    [source: 'presets/common/GameUserSettings.ini', output: 'secure_config/p/common/g.wcfg'],
+    [source: 'presets/low/Engine.ini', output: 'secure_config/p/low/e.wcfg'],
+    [source: 'presets/low/DeviceProfiles.ini', output: 'secure_config/p/low/d.wcfg'],
+    [source: 'presets/low/UE4CommandLine.txt', output: 'secure_config/p/low/c.wcfg'],
+    [source: 'presets/medium/Engine.ini', output: 'secure_config/p/medium/e.wcfg'],
+    [source: 'presets/medium/DeviceProfiles.ini', output: 'secure_config/p/medium/d.wcfg'],
+    [source: 'presets/medium/UE4CommandLine.txt', output: 'secure_config/p/medium/c.wcfg'],
+    [source: 'presets/high/Engine.ini', output: 'secure_config/p/high/e.wcfg'],
+    [source: 'presets/high/DeviceProfiles.ini', output: 'secure_config/p/high/d.wcfg'],
+    [source: 'presets/high/UE4CommandLine.txt', output: 'secure_config/p/high/c.wcfg']
+]
+
+// GitHub keeps only non-sensitive plaintext placeholders in config-source. Local release
+// machines can provide all real files in the ignored config-private directory. A build never
+// mixes the two sets, and packages only authenticated ciphertext from generated assets.
+def publicConfigSourceRoot = layout.projectDirectory.dir('config-source')
+def privateConfigSourceRoot = layout.projectDirectory.dir('config-private')
+int privateConfigFileCount = configAssetMappings.count { mapping ->
+    new File(privateConfigSourceRoot.asFile, mapping.source).isFile()
+}
+if (privateConfigFileCount > 0 && privateConfigFileCount < configAssetMappings.size()) {
+    throw new GradleException(
+            'config-private is incomplete; provide all config files or remove the directory')
+}
+def selectedConfigSourceRoot = privateConfigFileCount == configAssetMappings.size()
+        ? privateConfigSourceRoot
+        : publicConfigSourceRoot
+
+def encryptConfigPayload = { byte[] plaintext, byte[] key, String assetPath ->
+    byte[] nonce = new byte[12]
+    new SecureRandom().nextBytes(nonce)
+    Cipher cipher = Cipher.getInstance('AES/GCM/NoPadding')
+    cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, 'AES'),
+            new GCMParameterSpec(128, nonce))
+    cipher.updateAAD(assetPath.getBytes(StandardCharsets.UTF_8))
+    byte[] encrypted = cipher.doFinal(plaintext)
+    byte[] payload = new byte[5 + nonce.length + encrypted.length]
+    byte[] magic = [(byte) 'W', (byte) 'C', (byte) 'F', (byte) 'G', (byte) 1]
+    System.arraycopy(magic, 0, payload, 0, magic.length)
+    System.arraycopy(nonce, 0, payload, magic.length, nonce.length)
+    System.arraycopy(encrypted, 0, payload, magic.length + nonce.length, encrypted.length)
+    return payload
+}
+
+def registerConfigEncryption = { String buildType, byte[] key ->
+    String capitalized = buildType.capitalize()
+    def outputRoot = layout.buildDirectory.dir(
+            "generated/encryptedConfigAssets/${buildType}")
+    def encryptionTask = tasks.register("encrypt${capitalized}ConfigAssets") {
+        inputs.dir(selectedConfigSourceRoot)
+        outputs.dir(outputRoot)
+        outputs.upToDateWhen { false }
+        doLast {
+            File sourceDirectory = selectedConfigSourceRoot.asFile
+            File destinationDirectory = outputRoot.get().asFile
+            delete(destinationDirectory)
+            configAssetMappings.each { mapping ->
+                File source = new File(sourceDirectory, mapping.source)
+                if (!source.isFile()) {
+                    throw new GradleException("Missing config source: ${source}")
+                }
+                byte[] sourceBytes = source.bytes
+                byte[] plaintext = sourceBytes
+                try {
+                    if (mapping.base64 == true) {
+                        String encoded = new String(sourceBytes, StandardCharsets.UTF_8)
+                                .replaceAll('\\s', '')
+                        plaintext = Base64.decoder.decode(encoded)
+                    }
+                    File destination = new File(destinationDirectory, mapping.output)
+                    destination.parentFile.mkdirs()
+                    destination.bytes = encryptConfigPayload(
+                            plaintext, key, mapping.output as String)
+                } finally {
+                    Arrays.fill(plaintext, (byte) 0)
+                    if (!sourceBytes.is(plaintext)) {
+                        Arrays.fill(sourceBytes, (byte) 0)
+                    }
+                }
+            }
+        }
+    }
+    tasks.configureEach { task ->
+        if (task.name != "encrypt${capitalized}ConfigAssets"
+                && task.name.contains(capitalized)
+                && !task.name.contains('UnitTest')
+                && !task.name.contains('AndroidTest')) {
+            task.dependsOn(encryptionTask)
+        }
+    }
+}
+
+registerConfigEncryption('debug', debugRawConfigKey)
+registerConfigEncryption('release', releaseRawConfigKey)
+
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.1'
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'dev.rikka.shizuku:api:13.1.5'
     implementation 'dev.rikka.shizuku:provider:13.1.5'
+    // libxposed API 102 is provided by the framework at runtime; compile-only, never packaged.
+    compileOnly 'io.github.libxposed:api:102.0.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.5'
 
     testImplementation 'junit:junit:4.13.2'

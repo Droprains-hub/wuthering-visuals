@@ -1,9 +1,8 @@
 package com.wuwa.config.manager.data;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-
 import com.wuwa.config.manager.model.GameServer;
+import com.wuwa.config.manager.model.QualityParameter;
 import com.wuwa.config.manager.model.QualityPreset;
 import com.wuwa.config.manager.diagnostics.AppLogger;
 import com.wuwa.config.manager.privilege.PrivilegeManager;
@@ -19,7 +18,9 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.UUID;
 import java.text.SimpleDateFormat;
@@ -28,38 +29,43 @@ import java.nio.charset.StandardCharsets;
 public final class ConfigRepository {
     public static final String ENGINE_FILE = "Engine.ini";
     public static final String DEVICE_PROFILE_FILE = "DeviceProfiles.ini";
+    public static final String GAME_USER_SETTINGS_FILE = "GameUserSettings.ini";
+    public static final String COMMAND_LINE_FILE = "UE4CommandLine.txt";
+    public static final String HOOK_DIRECTORY_NAME = "wuwa_hook";
+    public static final String HOOK_MODE_FILE = "mode";
+    public static final String HOOK_PARAMS_FILE = "params.txt";
+    public static final String HOOK_STATE_FILE = "state.txt";
+    public static final String HOOK_NATIVE_120_FILE = "native120";
+    public static final String HOOK_TARGET_FPS_FILE = "targetfps";
+    public static final String HOOK_MODE_EXTREME = "extreme";
+    public static final String HOOK_MODE_LIMIT = "limit";
     private static final String LEGACY_DEVICE_PROFILE_FILE = "DeviceProfile.ini";
-    public static final String BACKUP_MARKER = ".backup_success";
-    private static final String AUTOMATIC_BACKUP_MARKER = ".automatic_snapshot";
-    public static final String DEFAULT_STORAGE_ROOT =
-            "/storage/emulated/0/Download/Wuwa CFBP";
-    private static final String DISPLAY_NAME_FILE = ".display_name";
-    private static final String STORAGE_PREFS = "wuwa_config_preferences";
-    private static final String KEY_STORAGE_ROOT = "backup_storage_root";
-    private static final String KEY_AUTOMATIC_BACKUP_RETENTION =
-            "automatic_backup_retention";
-    public static final int DEFAULT_AUTOMATIC_BACKUP_RETENTION = 10;
-    private static final String KEY_ROTATION_SESSION_ACTIVE = "rotation_session_active";
-    private static final String KEY_ROTATION_SESSION_PACKAGE = "rotation_session_package";
-    private static final String KEY_ROTATION_ORIGINAL_ACCELEROMETER =
-            "rotation_original_accelerometer";
-    private static final String KEY_ROTATION_ORIGINAL_USER = "rotation_original_user";
-    private static final String KEY_ROTATION_ORIGINAL_CURRENT =
-            "rotation_original_current";
-    private static final String KEY_ROTATION_ORIGINAL_IGNORE_REQUEST =
-            "rotation_original_ignore_request";
-    private static final String KEY_ROTATION_ORIGINAL_FIXED_MODE =
-            "rotation_original_fixed_mode";
-    private static final String KEY_ROTATION_SESSION_PHASE = "rotation_session_phase";
-    private static final String KEY_ROTATION_CAPTURED_AT = "rotation_captured_at";
-    private static final String ROTATION_RECOVERY_MARKER =
-            DEFAULT_STORAGE_ROOT + "/.rotation_recovery_state";
-    private static final String ROTATION_RECOVERY_MAGIC = "WUWA_ROTATION_V3";
-    private static final String V2_ROTATION_RECOVERY_MAGIC = "WUWA_ROTATION_V2";
-    private static final String LEGACY_ROTATION_RECOVERY_MAGIC = "WUWA_ROTATION_V1";
-    public static final String ROTATION_PHASE_PREPARING = "preparing";
-    public static final String ROTATION_PHASE_ACTIVE = "active";
-    public static final String ROTATION_PHASE_RESTORING = "restoring";
+    /** Every file a tier may own; used to clean stale working copies during upgrades. */
+    private static final String[] ALL_PRESET_FILES = {
+            ENGINE_FILE, DEVICE_PROFILE_FILE, GAME_USER_SETTINGS_FILE, COMMAND_LINE_FILE
+    };
+    /** Every tier owns Engine.ini, DeviceProfiles.ini, GameUserSettings.ini and UE4CommandLine.txt. */
+    private static final String[] PRESET_FILES = {
+            ENGINE_FILE, DEVICE_PROFILE_FILE, GAME_USER_SETTINGS_FILE, COMMAND_LINE_FILE
+    };
+
+    private static String[] presetFiles(QualityPreset preset) {
+        return PRESET_FILES;
+    }
+
+    private static boolean ownsPresetFile(QualityPreset preset, String fileName) {
+        for (String owned : presetFiles(preset)) {
+            if (owned.equals(fileName)) return true;
+        }
+        return false;
+    }
+
+    /** GameUserSettings is shared under common/; every other file is owned by the tier. */
+    private static String presetAssetPath(QualityPreset preset, String fileName) {
+        return GAME_USER_SETTINGS_FILE.equals(fileName)
+                ? EncryptedConfigAssets.commonAssetPath(fileName)
+                : EncryptedConfigAssets.presetAssetPath(preset, fileName);
+    }
     private static final String PRESET_PLACEHOLDER_MARKER =
             "WUWA_CONFIG_PRESET_PLACEHOLDER";
 
@@ -67,47 +73,18 @@ public final class ConfigRepository {
     private static final int COPY_TIMEOUT_SECONDS = 300;
     private static final int BINDER_CHUNK_BYTES = 192 * 1024;
     private static final long MAX_PRESET_BYTES = 8L * 1024L * 1024L;
-    private static final long MAX_CONFIG_TREE_KB = 256L * 1024L;
 
     private final Context appContext;
     private final PrivilegeManager privilegeManager;
     private final File presetDirectory;
-    private final OfficialConfigBundle officialConfigBundle;
-    private final SharedPreferences preferences;
 
     public ConfigRepository(Context context, PrivilegeManager privilegeManager) {
         this.appContext = context.getApplicationContext();
         this.privilegeManager = privilegeManager;
         this.presetDirectory = new File(appContext.getFilesDir(), "preset");
-        this.officialConfigBundle = new OfficialConfigBundle(appContext);
-        this.preferences = appContext.getSharedPreferences(STORAGE_PREFS, Context.MODE_PRIVATE);
     }
 
-    public String getStorageRoot() {
-        String root = normalizeStorageRoot(preferences.getString(
-                KEY_STORAGE_ROOT, DEFAULT_STORAGE_ROOT));
-        // Never trust a path persisted by an older version. A malformed or now-disallowed
-        // location must not become the target of a recursive shell operation.
-        return isSafeStorageRoot(root) ? root : DEFAULT_STORAGE_ROOT;
-    }
-
-    public void setStorageRoot(String requestedRoot) throws OperationException {
-        String root = normalizeStorageRoot(requestedRoot);
-        if (!isSafeStorageRoot(root)) {
-            throw new OperationException(
-                    "存储位置必须是 /storage/emulated/0/ 下的具体文件夹，且不能包含 ..");
-        }
-        execute(
-                "ROOT=" + q(root) + "\n" +
-                "mkdir -p \"$ROOT\" || { echo WUWA_STORAGE_CREATE_FAILED >&2; exit 61; }\n" +
-                "[ -d \"$ROOT\" ] || { echo WUWA_STORAGE_CREATE_FAILED >&2; exit 61; }\n",
-                null,
-                NORMAL_TIMEOUT_SECONDS,
-                "创建备份存储目录");
-        preferences.edit().putString(KEY_STORAGE_ROOT, root).apply();
-    }
-
-    /** Copies all bundled quality tiers into the app-private working directory. */
+    /** Authenticates and decrypts all build-generated quality tiers into private storage. */
     public boolean preparePresets() {
         if (!presetDirectory.isDirectory() && !presetDirectory.mkdirs()) {
             invalidateWorkingPresets();
@@ -115,410 +92,189 @@ public final class ConfigRepository {
         }
 
         try {
-            for (QualityPreset preset : QualityPreset.values()) {
-                String assetDirectory = preset.getAssetDirectory();
-                List<String> bundled = Arrays.asList(nonNullAssets(assetDirectory));
-                if (!bundled.contains(ENGINE_FILE) || !bundled.contains(DEVICE_PROFILE_FILE)) {
-                    throw new IOException("预设文件缺失：" + preset.getDisplayName());
-                }
-
+            for (QualityPreset preset : QualityPreset.availableValues()) {
                 File workingDirectory = getPresetDirectory(preset);
                 if (!workingDirectory.isDirectory() && !workingDirectory.mkdirs()) {
                     throw new IOException("无法创建工作预设目录：" + preset.getDisplayName());
                 }
-                copyAssetAtomically(
-                        assetDirectory + "/" + ENGINE_FILE,
-                        new File(workingDirectory, ENGINE_FILE));
-                copyAssetAtomically(
-                        assetDirectory + "/" + DEVICE_PROFILE_FILE,
-                        new File(workingDirectory, DEVICE_PROFILE_FILE));
+                // Drop files a previous build left in this tier but which it no longer owns.
+                for (String fileName : ALL_PRESET_FILES) {
+                    if (ownsPresetFile(preset, fileName)) continue;
+                    new File(workingDirectory, fileName).delete();
+                    new File(workingDirectory, fileName + ".tmp").delete();
+                }
+                for (String fileName : presetFiles(preset)) {
+                    copyEncryptedAssetAtomically(
+                            presetAssetPath(preset, fileName),
+                            new File(workingDirectory, fileName));
+                }
                 new File(workingDirectory, LEGACY_DEVICE_PROFILE_FILE).delete();
             }
-            return allPresetsReady() && officialConfigBundle.prepare();
+            return allPresetsReady();
         } catch (IOException error) {
+            AppLogger.error("Preset", "内置加密配置解密或校验失败", error);
             invalidateWorkingPresets();
             return false;
         }
     }
 
     public boolean presetsReady(QualityPreset preset) {
+        if (preset == null || !preset.isAvailable()) return false;
         File directory = getPresetDirectory(preset);
-        return usablePreset(new File(directory, ENGINE_FILE))
-                && usablePreset(new File(directory, DEVICE_PROFILE_FILE));
+        for (String fileName : presetFiles(preset)) {
+            if (!usablePreset(new File(directory, fileName))) return false;
+        }
+        return true;
     }
 
     public boolean hasEmptyPresetFile(QualityPreset preset) {
+        if (preset == null || !preset.isAvailable()) return false;
         File directory = getPresetDirectory(preset);
-        File engine = new File(directory, ENGINE_FILE);
-        File device = new File(directory, DEVICE_PROFILE_FILE);
-        return presetsReady(preset) && (engine.length() == 0L || device.length() == 0L);
-    }
-
-    public boolean hasValidBackup(GameServer server) throws OperationException {
-        return officialConfigBundle.isReady();
-    }
-
-    private boolean hasLegacyValidBackup(GameServer server) throws OperationException {
-        String backup = getBackupDirectory(server);
-        String legacy = server.getLegacyBackupDirectory();
-        ShellResult result = execute(
-                "BACKUP=" + q(backup) + "\n" +
-                "LEGACY=" + q(legacy) + "\n" +
-                legacyBackupMigrationScript() +
-                "if [ -f \"$BACKUP/" + BACKUP_MARKER + "\" ]; then " +
-                "printf '1'; else printf '0'; fi",
-                null,
-                NORMAL_TIMEOUT_SECONDS,
-                "检查备份状态");
-        return "1".equals(result.getStdout().trim());
+        for (String fileName : presetFiles(preset)) {
+            if (new File(directory, fileName).length() == 0L) return true;
+        }
+        return false;
     }
 
     public void replace(GameServer server, QualityPreset preset) throws OperationException {
         requirePresets(preset);
-        String automaticSnapshot = createBackupSnapshot(server, true);
-        writeBackupDisplayName(
-                server,
-                automaticSnapshot,
-                "替换为" + preset.getDisplayName() + "档前自动备份",
-                true);
+        forceStopAndWait(server, "替换配置前关闭游戏");
 
         if (privilegeManager.isUsingRoot()) {
             replaceFromPrivateDirectoryWithRoot(server, preset);
         } else {
             replaceThroughShizukuStaging(server, preset);
         }
-
-        // Retention is deliberately best-effort and runs only after a successful replacement.
-        // A cleanup problem must never turn a completed config replacement into a false failure.
-        try {
-            pruneAutomaticBackups(server);
-        } catch (OperationException ignored) {
-            // The next successful replacement will retry cleanup.
-        }
     }
 
-    public void restore(GameServer server) throws OperationException {
-        requireOfficialConfig();
-        if (privilegeManager.isUsingRoot()) {
-            restoreOfficialFromPrivateDirectoryWithRoot(server);
-        } else {
-            restoreOfficialThroughShizukuStaging(server);
-        }
-    }
-
-    private void restoreLegacyProtectedBackup(GameServer server) throws OperationException {
-        String target = server.getConfigDirectory();
-        String backup = getBackupDirectory(server);
-        String legacy = server.getLegacyBackupDirectory();
+    /**
+     * 清除本软件写入的修改：注入的启动参数、三份配置文件与 Root 方案的注入目录。
+     * 游戏下次启动会按默认设置重建配置，因此调用前必须让用户确认。
+     */
+    public void clearModifications(GameServer server) throws OperationException {
+        forceStopAndWait(server, "清除修改前关闭游戏");
+        String config = server.getConfigDirectory();
+        String client = server.getClientDirectory();
+        String hookDir = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
         String script =
-                "TARGET=" + q(target) + "\n" +
-                "BACKUP=" + q(backup) + "\n" +
-                "LEGACY=" + q(legacy) + "\n" +
-                legacyBackupMigrationScript() +
-                "if [ ! -d \"$BACKUP\" ] || [ ! -f \"$BACKUP/" + BACKUP_MARKER + "\" ]; then\n" +
-                "  echo WUWA_NO_BACKUP >&2; exit 50\n" +
-                "fi\n" +
-                "if [ ! -d \"$TARGET\" ]; then\n" +
-                "  echo WUWA_TARGET_MISSING >&2; exit 40\n" +
-                "fi\n" +
-                safeCopyPreflight("$BACKUP", "$TARGET") +
-                contentOnlyTreeCopy("$BACKUP", "$TARGET", true,
-                        "WUWA_RESTORE_COPY_FAILED") +
-                "if [ -z \"$(find \"$BACKUP\" -mindepth 1 -type f " +
-                "! -name '" + BACKUP_MARKER + "' -print 2>/dev/null | head -n 1)\" ]; then " +
-                "echo WUWA_NO_BACKUP >&2; exit 50; fi\n";
-        execute(script, null, COPY_TIMEOUT_SECONDS, "恢复官方默认");
-    }
-
-    public String createManualBackup(GameServer server) throws OperationException {
-        return createBackupSnapshot(server, false);
-    }
-
-    private String createBackupSnapshot(GameServer server, boolean automatic)
-            throws OperationException {
-        String timestamp = new SimpleDateFormat(
-                "yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(new Date());
-        String target = server.getConfigDirectory();
-        String parent = getManualBackupDirectory(server);
-        String snapshot = parent + "/" + timestamp;
-        String script =
-                "TARGET=" + q(target) + "\n" +
-                "PARENT=" + q(parent) + "\n" +
-                "SNAPSHOT=" + q(snapshot) + "\n" +
-                "if [ ! -d \"$TARGET\" ]; then echo WUWA_TARGET_MISSING >&2; exit 40; fi\n" +
-                "if [ -z \"$(ls -A \"$TARGET\" 2>/dev/null)\" ]; then " +
-                "echo WUWA_TARGET_EMPTY >&2; exit 41; fi\n" +
-                safeCopyPreflight("$TARGET", "$SNAPSHOT") +
-                "mkdir -p \"$PARENT\" || { echo WUWA_MANUAL_BACKUP_PREPARE_FAILED >&2; exit 46; }\n" +
-                "mkdir \"$SNAPSHOT\" || { echo WUWA_MANUAL_BACKUP_PREPARE_FAILED >&2; exit 46; }\n" +
-                contentOnlyTreeCopy("$TARGET", "$SNAPSHOT", false,
-                        "WUWA_MANUAL_BACKUP_COPY_FAILED") +
-                ": > \"$SNAPSHOT/" + BACKUP_MARKER + "\" || {\n" +
-                "  rm -rf -- \"$SNAPSHOT\"\n" +
-                "  echo WUWA_MANUAL_BACKUP_MARK_FAILED >&2; exit 48\n" +
-                "}\n" +
-                (automatic
-                        ? ": > \"$SNAPSHOT/" + AUTOMATIC_BACKUP_MARKER + "\" || {\n" +
-                        "  rm -rf -- \"$SNAPSHOT\"\n" +
-                        "  echo WUWA_MANUAL_BACKUP_MARK_FAILED >&2; exit 48\n" +
-                        "}\n"
-                        : "");
-        execute(script, null, COPY_TIMEOUT_SECONDS, "创建手动备份");
-        return timestamp;
-    }
-
-    public List<ManualBackupInfo> listManualBackups(GameServer server)
-            throws OperationException {
-        String directory = getManualBackupDirectory(server);
-        String script =
-                "DIR=" + q(directory) + "\n" +
-                "[ -d \"$DIR\" ] || exit 0\n" +
-                "for item in \"$DIR\"/*; do\n" +
-                "  [ -d \"$item\" ] || continue\n" +
-                "  [ -f \"$item/" + BACKUP_MARKER + "\" ] || continue\n" +
-                "  name=${item##*/}\n" +
-                "  kb=$(du -sk \"$item\" 2>/dev/null | awk '{print $1}')\n" +
-                "  [ -n \"$kb\" ] || kb=0\n" +
-                "  automatic=0\n" +
-                "  [ -f \"$item/" + AUTOMATIC_BACKUP_MARKER + "\" ] && automatic=1\n" +
-                "  printf '%s|%s|%s\\n' \"$name\" \"$kb\" \"$automatic\"\n" +
-                "done\n";
-        ShellResult result = execute(
-                script, null, NORMAL_TIMEOUT_SECONDS, "读取手动备份列表");
-        List<ManualBackupInfo> snapshots = new ArrayList<>();
-        String output = result.getStdout().trim();
-        if (output.isEmpty()) return snapshots;
-        for (String line : output.split("\\r?\\n")) {
-            String[] fields = line.split("\\|", -1);
-            if (fields.length != 3 || !isSafeSnapshotName(fields[0])) continue;
-            long kiloBytes;
-            try {
-                kiloBytes = Long.parseLong(fields[1]);
-            } catch (NumberFormatException ignored) {
-                kiloBytes = 0L;
-            }
-            String displayName = readManualBackupDisplayName(server, fields[0]);
-            boolean automatic = "1".equals(fields[2])
-                    || isLegacyAutomaticBackupName(displayName);
-            snapshots.add(0, new ManualBackupInfo(
-                    fields[0], displayName, kiloBytes * 1024L, automatic));
-        }
-        return snapshots;
-    }
-
-    public void restoreManualBackup(GameServer server, String snapshotName)
-            throws OperationException {
-        if (!isSafeSnapshotName(snapshotName)) {
-            throw new OperationException("手动备份名称无效，已拒绝恢复");
-        }
-        String target = server.getConfigDirectory();
-        String snapshot = getManualBackupDirectory(server) + "/" + snapshotName;
-        String script =
-                "TARGET=" + q(target) + "\n" +
-                "SNAPSHOT=" + q(snapshot) + "\n" +
-                "if [ ! -d \"$SNAPSHOT\" ] || " +
-                "[ ! -f \"$SNAPSHOT/" + BACKUP_MARKER + "\" ]; then\n" +
-                "  echo WUWA_NO_MANUAL_BACKUP >&2; exit 52\n" +
-                "fi\n" +
-                "if [ ! -d \"$TARGET\" ]; then echo WUWA_TARGET_MISSING >&2; exit 40; fi\n" +
-                safeCopyPreflight("$SNAPSHOT", "$TARGET") +
-                contentOnlyTreeCopy("$SNAPSHOT", "$TARGET", true,
-                        "WUWA_RESTORE_COPY_FAILED") +
-                "if [ -z \"$(find \"$SNAPSHOT\" -mindepth 1 -type f " +
-                "! -name '" + BACKUP_MARKER + "' ! -name '" + DISPLAY_NAME_FILE +
-                "' ! -name '" + AUTOMATIC_BACKUP_MARKER +
-                "' -print 2>/dev/null | head -n 1)\" ]; then " +
-                "echo WUWA_NO_MANUAL_BACKUP >&2; exit 52; fi\n";
-        execute(script, null, COPY_TIMEOUT_SECONDS, "恢复手动备份");
-    }
-
-    public void renameManualBackup(
-            GameServer server, String snapshotName, String displayName)
-            throws OperationException {
-        writeBackupDisplayName(server, snapshotName, displayName, false);
-    }
-
-    private void writeBackupDisplayName(
-            GameServer server,
-            String snapshotName,
-            String displayName,
-            boolean preserveAutomaticMarker)
-            throws OperationException {
-        if (!isSafeSnapshotName(snapshotName)) {
-            throw new OperationException("手动备份标识无效，已拒绝重命名");
-        }
-        String cleaned = displayName == null ? "" : displayName.trim();
-        byte[] bytes = cleaned.getBytes(StandardCharsets.UTF_8);
-        if (cleaned.isEmpty() || cleaned.length() > 30 || bytes.length > 120
-                || cleaned.matches(".*[\\r\\n\\u0000-\\u001F].*")) {
-            throw new OperationException("备份名称需为 1–30 个字符，且不能包含换行或控制字符");
-        }
-        String snapshot = getManualBackupDirectory(server) + "/" + snapshotName;
-        String nameFile = snapshot + "/" + DISPLAY_NAME_FILE;
-        execute(
-                "SNAPSHOT=" + q(snapshot) + "\n" +
-                "[ -f \"$SNAPSHOT/" + BACKUP_MARKER + "\" ] || " +
-                "{ echo WUWA_NO_MANUAL_BACKUP >&2; exit 52; }\n" +
-                (preserveAutomaticMarker
-                        ? ""
-                        : "rm -f -- \"$SNAPSHOT/" + AUTOMATIC_BACKUP_MARKER + "\" || " +
-                        "{ echo WUWA_MANUAL_BACKUP_MARK_FAILED >&2; exit 48; }\n") +
-                "umask 077; cat > " + q(nameFile),
-                bytes,
-                NORMAL_TIMEOUT_SECONDS,
-                "重命名手动备份");
-    }
-
-    public int getAutomaticBackupRetentionLimit() {
-        int value = preferences.getInt(
-                KEY_AUTOMATIC_BACKUP_RETENTION, DEFAULT_AUTOMATIC_BACKUP_RETENTION);
-        return isAllowedAutomaticBackupRetention(value)
-                ? value : DEFAULT_AUTOMATIC_BACKUP_RETENTION;
-    }
-
-    public void setAutomaticBackupRetentionLimit(int limit) {
-        if (!isAllowedAutomaticBackupRetention(limit)) {
-            throw new IllegalArgumentException("Unsupported automatic backup retention: " + limit);
-        }
-        preferences.edit().putInt(KEY_AUTOMATIC_BACKUP_RETENTION, limit).apply();
-    }
-
-    public int pruneAutomaticBackups(GameServer server) throws OperationException {
-        int limit = getAutomaticBackupRetentionLimit();
-        if (limit == 0) return 0;
-
-        List<ManualBackupInfo> snapshots = listManualBackups(server);
-        List<String> excess = new ArrayList<>();
-        int automaticCount = 0;
-        for (ManualBackupInfo snapshot : snapshots) {
-            if (!snapshot.isAutomatic()) continue;
-            automaticCount++;
-            if (automaticCount > limit) excess.add(snapshot.getSnapshotName());
-        }
-        if (!excess.isEmpty()) deleteManualBackups(server, excess);
-        return excess.size();
-    }
-
-    private static boolean isAllowedAutomaticBackupRetention(int limit) {
-        return limit == 0 || limit == 5 || limit == 10 || limit == 20;
-    }
-
-    private static boolean isLegacyAutomaticBackupName(String displayName) {
-        return displayName != null
-                && displayName.matches("^替换为(低|中|高|极致)档前自动备份$");
-    }
-
-    public void deleteManualBackups(GameServer server, List<String> snapshotNames)
-            throws OperationException {
-        if (snapshotNames == null || snapshotNames.isEmpty()) return;
-        String root = getManualBackupDirectory(server);
-        StringBuilder targets = new StringBuilder();
-        for (String name : snapshotNames) {
-            if (!isSafeSnapshotName(name)) {
-                throw new OperationException("手动备份标识无效，已拒绝删除");
-            }
-            targets.append(' ').append(q(root + "/" + name));
-        }
-        execute(
-                "ROOT=" + q(root) + "\n" +
-                "case \"$ROOT\" in " + q(getStorageRoot() + "/ManualBackup/") +
-                "*) ;; *) echo WUWA_UNSAFE_DELETE >&2; exit 60 ;; esac\n" +
-                "rm -rf --" + targets +
-                " || { echo WUWA_DELETE_FAILED >&2; exit 60; }\n",
-                null,
-                COPY_TIMEOUT_SECONDS,
-                "删除手动备份");
-    }
-
-    public List<BackupInfo> listBackups() throws OperationException {
-        List<BackupInfo> backups = new ArrayList<>();
-        for (GameServer server : GameServer.values()) {
-            String directory = getBackupDirectory(server);
-            String manualDirectory = getManualBackupDirectory(server);
-            String legacyDirectory = server.getLegacyBackupDirectory();
-            String script =
-                    "DIR=" + q(directory) + "\n" +
-                    "BACKUP=\"$DIR\"\n" +
-                    "MANUAL=" + q(manualDirectory) + "\n" +
-                    "LEGACY=" + q(legacyDirectory) + "\n" +
-                    legacyBackupMigrationScript() +
-                    "exists=0; [ -d \"$DIR\" ] && exists=1\n" +
-                    "valid=0; [ -f \"$DIR/" + BACKUP_MARKER + "\" ] && valid=1\n" +
-                    "kb=$(du -sk \"$DIR\" 2>/dev/null | awk '{print $1}')\n" +
-                    "[ -n \"$kb\" ] || kb=0\n" +
-                    "manual_count=0\n" +
-                    "if [ -d \"$MANUAL\" ]; then\n" +
-                    "  for item in \"$MANUAL\"/*; do\n" +
-                    "    [ -d \"$item\" ] || continue\n" +
-                    "    [ -f \"$item/" + BACKUP_MARKER + "\" ] || continue\n" +
-                    "    manual_count=$((manual_count + 1))\n" +
-                    "  done\n" +
-                    "fi\n" +
-                    "manual_kb=$(du -sk \"$MANUAL\" 2>/dev/null | awk '{print $1}')\n" +
-                    "[ -n \"$manual_kb\" ] || manual_kb=0\n" +
-                    "printf '%s|%s|%s|%s|%s' \"$exists\" \"$valid\" \"$kb\" " +
-                    "\"$manual_count\" \"$manual_kb\"\n";
-            ShellResult result = execute(
-                    script, null, NORMAL_TIMEOUT_SECONDS, "读取备份大小");
-            String[] fields = result.getStdout().trim().split("\\|", -1);
-            if (fields.length != 5) {
-                throw new OperationException("读取备份信息失败：Shell 返回格式无效");
-            }
-            boolean exists = "1".equals(fields[0]);
-            boolean valid = "1".equals(fields[1]);
-            long kiloBytes;
-            try {
-                kiloBytes = Long.parseLong(fields[2]);
-            } catch (NumberFormatException error) {
-                kiloBytes = 0L;
-            }
-            int manualCount;
-            long manualKiloBytes;
-            try {
-                manualCount = Integer.parseInt(fields[3]);
-                manualKiloBytes = Long.parseLong(fields[4]);
-            } catch (NumberFormatException error) {
-                manualCount = 0;
-                manualKiloBytes = 0L;
-            }
-            backups.add(new BackupInfo(
-                    server,
-                    exists,
-                    valid,
-                    kiloBytes * 1024L,
-                    manualCount,
-                    manualKiloBytes * 1024L));
-        }
-        return backups;
+                "CONFIG=" + q(config) + "\n" +
+                "CLIENT=" + q(client) + "\n" +
+                "HOOK=" + q(hookDir) + "\n" +
+                "rm -f \"$CLIENT/" + COMMAND_LINE_FILE + "\" 2>/dev/null\n" +
+                "for f in " + ENGINE_FILE + " " + DEVICE_PROFILE_FILE + " "
+                + GAME_USER_SETTINGS_FILE + "; do\n" +
+                "  rm -f \"$CONFIG/$f\" 2>/dev/null\n" +
+                "done\n" +
+                "rm -rf \"$HOOK\" 2>/dev/null\n" +
+                "exit 0\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS + 4, "清除修改");
     }
 
     public void forceStop(GameServer server) throws OperationException {
-        execute(
-                "am force-stop " + q(server.getPackageName()),
-                null,
-                NORMAL_TIMEOUT_SECONDS,
-                "强制关闭游戏");
+        forceStopAndWait(server, "强制关闭游戏");
     }
 
-    /** Launches the installed launcher activity through the privileged shell identity. */
-    public void launchGame(GameServer server) throws OperationException {
+    private void forceStopAndWait(GameServer server, String operation)
+            throws OperationException {
         String script =
                 "PKG=" + q(server.getPackageName()) + "\n" +
-                "COMPONENT=$(cmd package resolve-activity --brief " +
-                "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
-                "\"$PKG\" 2>/dev/null | tail -n 1)\n" +
-                "case \"$COMPONENT\" in */*) ;; *) echo WUWA_GAME_ACTIVITY_MISSING >&2; exit 72 ;; esac\n" +
-                "am start -W -n \"$COMPONENT\" >/dev/null 2>&1 || { " +
-                "echo WUWA_GAME_LAUNCH_FAILED >&2; exit 73; }\n";
-        execute(script, null, NORMAL_TIMEOUT_SECONDS, "启动游戏");
+                "am force-stop \"$PKG\" >/dev/null 2>&1 || { " +
+                "echo WUWA_FORCE_STOP_FAILED >&2; exit 74; }\n" +
+                "i=0\n" +
+                "while [ \"$i\" -lt 8 ]; do\n" +
+                "  pidof \"$PKG\" >/dev/null 2>&1 || exit 0\n" +
+                "  sleep 1\n" +
+                "  i=$((i+1))\n" +
+                "done\n" +
+                "echo WUWA_GAME_STILL_RUNNING >&2\n" +
+                "exit 75\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS + 10, operation);
     }
 
+
+    /**
+     * Reads the SELinux state through the privileged shell. Empty when the shell is not usable or
+     * prints something unexpected, so callers can fall back to a placeholder.
+     */
+    public String selinuxMode() {
+        try {
+            ShellResult result = execute(
+                    "getenforce 2>/dev/null || cat /sys/fs/selinux/enforce 2>/dev/null",
+                    null,
+                    10,
+                    "读取 SELinux 状态");
+            String value = result.getStdout().trim();
+            String lower = value.toLowerCase(Locale.ROOT);
+            if (lower.contains("enforcing") || value.startsWith("1")) return "Enforcing";
+            if (lower.contains("permissive") || value.startsWith("0")) return "Permissive";
+            if (lower.contains("disabled")) return "Disabled";
+            return "";
+        } catch (Exception error) {
+            AppLogger.warn("Device", "读取 SELinux 状态失败：" + safeMessage(error));
+            return "";
+        }
+    }
+
+    /**
+     * Installs the selected preset's launch file. The game is force-stopped first so the next
+     * launch picks up the new resolution and rendering switches.
+     */
+    public void prepareLaunchCommandLine(GameServer server, QualityPreset preset)
+            throws OperationException {
+        QualityPreset selected = preset == null || !preset.isAvailable()
+                ? QualityPreset.MEDIUM : preset;
+        requirePresets(selected);
+        File commandLine = getWorkingPresetFile(selected, COMMAND_LINE_FILE);
+        if (!commandLine.isFile() || commandLine.length() == 0L) {
+            throw new OperationException("启动文件缺失，请重新安装 App 后重试");
+        }
+        forceStopAndWait(server, "写入启动参数前关闭游戏");
+        if (privilegeManager.isUsingRoot()) {
+            execute(
+                    PresetInstallScript.build(
+                            server.getPackageName(), commandLine.getParent(), null,
+                            server.getClientDirectory()),
+                    null,
+                    NORMAL_TIMEOUT_SECONDS + 4,
+                    "写入启动参数");
+        } else {
+            installCommandLineThroughShizuku(server, commandLine);
+        }
+    }
+
+    private void installCommandLineThroughShizuku(GameServer server, File commandLine)
+            throws OperationException {
+        String token = UUID.randomUUID().toString().replace("-", "");
+        String staging = "/data/local/tmp/wuwa_launch_" + token;
+        String staged = staging + "/" + COMMAND_LINE_FILE;
+        try {
+            execute(
+                    "umask 077; rm -rf -- " + q(staging) + " && mkdir -p " + q(staging),
+                    null,
+                    NORMAL_TIMEOUT_SECONDS,
+                    "准备启动参数临时目录");
+            stagePrivateFile(commandLine, staged);
+            execute(
+                    PresetInstallScript.build(
+                            server.getPackageName(), staging, null, server.getClientDirectory()),
+                    null,
+                    NORMAL_TIMEOUT_SECONDS + 4,
+                    "写入启动参数");
+        } finally {
+            try {
+                privilegeManager.execute(
+                        "rm -rf -- " + q(staging), null, NORMAL_TIMEOUT_SECONDS);
+            } catch (Exception ignored) {
+                // The random, private staging directory is best-effort cleanup only.
+            }
+        }
+    }
+
+    /** Counts running game processes; zero means the game is not currently running. */
     public int getRunningProcessCount(GameServer server) throws OperationException {
         String script =
                 "PKG=" + q(server.getPackageName()) + "\n" +
-                "ps -A 2>/dev/null | awk -v p=\"$PKG\" '" +
-                "{n=$NF; if (n==p || index(n,p \":\")==1 || index(n,p \".\")==1) c++} " +
-                "END {print c+0}'\n";
+                "if pidof \"$PKG\" >/dev/null 2>&1; then echo 1; else echo 0; fi\n";
         ShellResult result = execute(
                 script, null, NORMAL_TIMEOUT_SECONDS, "读取游戏进程状态");
         try {
@@ -526,183 +282,6 @@ public final class ConfigRepository {
         } catch (NumberFormatException error) {
             throw new OperationException("读取游戏进程状态失败：Shell 返回格式无效", error);
         }
-    }
-
-    public void beginSensorRotationSession(GameServer server) throws OperationException {
-        // A previous process may have died after changing global rotation settings. Always
-        // finish that transaction before starting a new one, including after reinstall.
-        recoverInterruptedRotationSessionIfNeeded();
-
-        ShellResult original = execute(
-                rotationUserPrelude() +
-                "ACCEL=$(settings --user \"$WUWA_ANDROID_USER\" get system " +
-                "accelerometer_rotation 2>/dev/null)\n" +
-                "USER=$(settings --user \"$WUWA_ANDROID_USER\" get system " +
-                "user_rotation 2>/dev/null)\n" +
-                "CURRENT=$(dumpsys input 2>/dev/null | sed -n " +
-                "'s/.*SurfaceOrientation:[[:space:]]*//p' | head -n 1)\n" +
-                "IGNORE_RAW=$(wm get-ignore-orientation-request 2>/dev/null || true)\n" +
-                "FIXED_RAW=$(wm fixed-to-user-rotation 2>/dev/null | " +
-                "tail -n 1 | tr -d '\\r' || true)\n" +
-                "case \"$ACCEL\" in 0|1) ;; *) ACCEL=1 ;; esac\n" +
-                "case \"$USER\" in 0|1|2|3) ;; *) USER=0 ;; esac\n" +
-                "case \"$CURRENT\" in 0|1|2|3) ;; *) CURRENT=$USER ;; esac\n" +
-                "case \"$IGNORE_RAW\" in *true*|*TRUE*) IGNORE=1 ;; *) IGNORE=0 ;; esac\n" +
-                "case \"$FIXED_RAW\" in enabled|disabled|default) ;; " +
-                "*) FIXED_RAW=default ;; esac\n" +
-                "printf '%s\\n%s\\n%s\\n%s\\n%s' \"$ACCEL\" \"$USER\" " +
-                "\"$CURRENT\" \"$IGNORE\" \"$FIXED_RAW\"",
-                null, NORMAL_TIMEOUT_SECONDS, "读取系统旋转状态");
-        String[] values = original.getStdout().trim().split("\\r?\\n");
-        RotationState state = new RotationState(
-                parseRotationValue(values, 0, 1, 0, 1),
-                parseRotationValue(values, 1, 0, 0, 3),
-                parseRotationValue(values, 2, 0, 0, 3),
-                parseRotationValue(values, 3, 0, 0, 1) == 1,
-                values.length > 4 ? normalizeFixedRotationMode(values[4]) : "default",
-                server.getPackageName());
-        AppLogger.info("Rotation", "已读取旋转前状态：auto=" +
-                state.accelerometerRotation + "，userRotation=" + state.userRotation +
-                "，currentRotation=" + state.currentRotation +
-                "，ignoreRequest=" + state.ignoreOrientationRequest +
-                "，fixedMode=" + state.fixedToUserRotationMode);
-
-        if (!preferences.edit()
-                .putBoolean(KEY_ROTATION_SESSION_ACTIVE, true)
-                .putString(KEY_ROTATION_SESSION_PACKAGE, state.packageName)
-                .putInt(KEY_ROTATION_ORIGINAL_ACCELEROMETER, state.accelerometerRotation)
-                .putInt(KEY_ROTATION_ORIGINAL_USER, state.userRotation)
-                .putInt(KEY_ROTATION_ORIGINAL_CURRENT, state.currentRotation)
-                .putBoolean(KEY_ROTATION_ORIGINAL_IGNORE_REQUEST,
-                        state.ignoreOrientationRequest)
-                .putString(KEY_ROTATION_ORIGINAL_FIXED_MODE, state.fixedToUserRotationMode)
-                .putString(KEY_ROTATION_SESSION_PHASE, ROTATION_PHASE_PREPARING)
-                .putLong(KEY_ROTATION_CAPTURED_AT, state.capturedAtMillis)
-                .commit()) {
-            throw new OperationException("无法保存旋转恢复状态，已取消启动游戏");
-        }
-
-        try {
-            persistRotationRecoveryMarker(state);
-            execute(
-                    resetAllOrientationOverridesScript() +
-                    "PKG=" + q(state.packageName) + "\n" +
-                    "if ! am compat enable OVERRIDE_ANY_ORIENTATION_TO_USER \"$PKG\" " +
-                    ">/dev/null 2>&1; then\n" +
-                    "  am compat enable OVERRIDE_ANY_ORIENTATION \"$PKG\" " +
-                    ">/dev/null 2>&1 || true\n" +
-                    "  am compat enable OVERRIDE_UNDEFINED_ORIENTATION_TO_PORTRAIT " +
-                    "\"$PKG\" >/dev/null 2>&1 || true\n" +
-                    "fi\n" +
-                    lockRotationScript(0) +
-                    verifyLockedRotationScript(0),
-                    null, NORMAL_TIMEOUT_SECONDS, "启动悬浮方向控制");
-            preferences.edit()
-                    .putString(KEY_ROTATION_SESSION_PHASE, ROTATION_PHASE_ACTIVE)
-                    .commit();
-        } catch (OperationException startError) {
-            try {
-                restoreRotationState(state);
-                clearRotationRecoveryState();
-            } catch (OperationException rollbackError) {
-                throw new OperationException(
-                        "方向控制启动失败，且系统旋转自动回滚失败。请保留应用并点击“恢复系统旋转”。\n\n" +
-                        "启动错误：" + startError.getMessage() + "\n回滚错误：" +
-                        rollbackError.getMessage(), rollbackError);
-            }
-            throw startError;
-        }
-    }
-
-    public void applySensorRotation(int rotation) throws OperationException {
-        if (rotation < 0 || rotation > 3) throw new OperationException("无效的屏幕方向值");
-        if (!isRotationSessionActive()) {
-            throw new OperationException("方向控制会话已经结束，请重新启动游戏");
-        }
-        execute(
-                lockRotationScript(rotation) + verifyLockedRotationScript(rotation),
-                null, NORMAL_TIMEOUT_SECONDS, "根据悬浮控制器旋转屏幕");
-        preferences.edit().putString(KEY_ROTATION_SESSION_PHASE, ROTATION_PHASE_ACTIVE).apply();
-    }
-
-    public void finishSensorRotationSession() throws OperationException {
-        recoverInterruptedRotationSessionIfNeeded();
-    }
-
-    /**
-     * Restores the exact state captured before direction control was enabled. The external
-     * marker deliberately lives outside the app sandbox so reinstalling the app does not
-     * destroy the only recovery information while the system remains globally locked.
-     *
-     * @return true when a pending rotation transaction was found and restored.
-     */
-    public boolean recoverInterruptedRotationSessionIfNeeded() throws OperationException {
-        RotationState state = readPrivateRotationState();
-        if (state == null) state = readPersistentRotationState();
-        if (state == null) return false;
-
-        preferences.edit().putString(KEY_ROTATION_SESSION_PHASE, ROTATION_PHASE_RESTORING).commit();
-        restoreRotationState(state);
-        clearRotationRecoveryState();
-        return true;
-    }
-
-    public void restoreAutomaticRotation() throws OperationException {
-        execute(
-                resetAllOrientationOverridesScript() +
-                freeRotationScript() +
-                rotationUserPrelude() +
-                "settings --user \"$WUWA_ANDROID_USER\" put system " +
-                "user_rotation 0 || exit 1\n" +
-                "settings --user \"$WUWA_ANDROID_USER\" put system " +
-                "accelerometer_rotation 1 || exit 1\n" +
-                verifyRestoredRotationScript(1, 0, false, "default"),
-                null, NORMAL_TIMEOUT_SECONDS, "恢复系统自动旋转");
-        clearRotationRecoveryState();
-    }
-
-    public boolean isRotationSessionActive() {
-        return preferences.getBoolean(KEY_ROTATION_SESSION_ACTIVE, false);
-    }
-
-    public String getRotationSessionPackage() {
-        return preferences.getString(KEY_ROTATION_SESSION_PACKAGE, null);
-    }
-
-    public boolean hasPrivateRotationRecoveryState() {
-        return preferences.getBoolean(KEY_ROTATION_SESSION_ACTIVE, false);
-    }
-
-    public RotationRecoveryInfo getPrivateRotationRecoveryInfo() {
-        if (!hasPrivateRotationRecoveryState()) return null;
-        return new RotationRecoveryInfo(
-                preferences.getInt(KEY_ROTATION_ORIGINAL_ACCELEROMETER, 1) == 1,
-                preferences.getInt(KEY_ROTATION_ORIGINAL_USER, 0),
-                preferences.getInt(KEY_ROTATION_ORIGINAL_CURRENT,
-                        preferences.getInt(KEY_ROTATION_ORIGINAL_USER, 0)),
-                preferences.getString(KEY_ROTATION_SESSION_PHASE, ROTATION_PHASE_ACTIVE),
-                preferences.getLong(KEY_ROTATION_CAPTURED_AT, 0L),
-                preferences.getString(KEY_ROTATION_SESSION_PACKAGE, ""));
-    }
-
-    public boolean isGameForeground(String packageName) throws OperationException {
-        ShellResult result = execute(
-                "PKG=" + q(packageName) + "\n" +
-                "ACTIVITY=$(dumpsys activity activities 2>/dev/null)\n" +
-                "TOP=$(printf '%s\\n' \"$ACTIVITY\" | " +
-                "sed -n 's/.*topResumedActivity=.* u[0-9][0-9]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1)\n" +
-                "[ -z \"$TOP\" ] && TOP=$(printf '%s\\n' \"$ACTIVITY\" | " +
-                "sed -n 's/.*mResumedActivity:.* u[0-9][0-9]* \\([^/ ]*\\)\\/.*/\\1/p' | head -n 1)\n" +
-                "if [ -z \"$TOP\" ]; then\n" +
-                "  WINDOW=$(dumpsys window windows 2>/dev/null)\n" +
-                "  TOP=$(printf '%s\\n' \"$WINDOW\" | sed -n " +
-                "'s/.*mCurrentFocus=.* \\([^/ }]*\\)\\/.*/\\1/p' | head -n 1)\n" +
-                "  [ -z \"$TOP\" ] && TOP=$(printf '%s\\n' \"$WINDOW\" | sed -n " +
-                "'s/.*mFocusedApp=.* \\([^/ }]*\\)\\/.*/\\1/p' | head -n 1)\n" +
-                "fi\n" +
-                "[ \"$TOP\" = \"$PKG\" ] && printf 1 || printf 0",
-                null, NORMAL_TIMEOUT_SECONDS, "检测游戏前台状态");
-        return "1".equals(result.getStdout().trim());
     }
 
     public SystemLoadSample sampleSystemLoad() throws OperationException {
@@ -742,321 +321,6 @@ public final class ConfigRepository {
         }
     }
 
-    private static String resetOrientationOverrideScript(String packageName) {
-        return "PKG=" + q(packageName) + "\n" +
-                "am compat reset OVERRIDE_ANY_ORIENTATION_TO_USER \"$PKG\" " +
-                ">/dev/null 2>&1 || true\n" +
-                "am compat reset OVERRIDE_ANY_ORIENTATION \"$PKG\" " +
-                ">/dev/null 2>&1 || true\n" +
-                "am compat reset OVERRIDE_UNDEFINED_ORIENTATION_TO_PORTRAIT \"$PKG\" " +
-                ">/dev/null 2>&1 || true\n";
-    }
-
-    private static String resetAllOrientationOverridesScript() {
-        return resetOrientationOverrideScript("com.kurogame.mingchao") +
-                resetOrientationOverrideScript("com.kurogame.mingchao.bilibili") +
-                resetOrientationOverrideScript("com.kurogame.wutheringwaves.global");
-    }
-
-    private static String lockRotationScript(int rotation) {
-        return rotationUserPrelude() +
-                "settings --user \"$WUWA_ANDROID_USER\" put system " +
-                "accelerometer_rotation 0 || exit 1\n" +
-                "settings --user \"$WUWA_ANDROID_USER\" put system " +
-                "user_rotation " + rotation + " || exit 1\n" +
-                "wm set-ignore-orientation-request true >/dev/null 2>&1 || true\n" +
-                "wm set-fix-to-user-rotation enabled >/dev/null 2>&1 || true\n" +
-                "wm fixed-to-user-rotation enabled >/dev/null 2>&1 || true\n" +
-                userRotationLockScript(rotation) +
-                "settings --user \"$WUWA_ANDROID_USER\" put system " +
-                "user_rotation " + rotation + " || exit 1\n";
-    }
-
-    private static String freeRotationScript() {
-        return "wm set-user-rotation free >/dev/null 2>&1 || true\n" +
-                "wm user-rotation free >/dev/null 2>&1 || true\n" +
-                "wm set-fix-to-user-rotation default >/dev/null 2>&1 || true\n" +
-                "wm fixed-to-user-rotation default >/dev/null 2>&1 || true\n" +
-                "wm set-ignore-orientation-request false >/dev/null 2>&1 || true\n";
-    }
-
-    private static String userRotationLockScript(int rotation) {
-        return "wm set-user-rotation lock " + rotation + " >/dev/null 2>&1 || true\n" +
-                "wm user-rotation lock " + rotation + " >/dev/null 2>&1 || true\n";
-    }
-
-    private static String verifyLockedRotationScript(int rotation) {
-        return rotationUserPrelude() +
-                "ACCEL_NOW=$(settings --user \"$WUWA_ANDROID_USER\" get system " +
-                "accelerometer_rotation 2>/dev/null)\n" +
-                "USER_NOW=$(settings --user \"$WUWA_ANDROID_USER\" get system " +
-                "user_rotation 2>/dev/null)\n" +
-                "[ \"$ACCEL_NOW\" = \"0\" ] || { " +
-                "echo WUWA_ROTATION_VERIFY_ACCEL >&2; exit 94; }\n" +
-                "[ \"$USER_NOW\" = \"" + rotation + "\" ] || { " +
-                "echo WUWA_ROTATION_VERIFY_USER >&2; exit 95; }\n";
-    }
-
-    private static String verifyRestoredRotationScript(
-            int accelerometerRotation, int userRotation,
-            boolean ignoreOrientationRequest, String fixedMode) {
-        String expectedIgnore = ignoreOrientationRequest ? "1" : "0";
-        String normalizedFixedMode = normalizeFixedRotationMode(fixedMode);
-        return rotationUserPrelude() +
-                "ACCEL_NOW=$(settings --user \"$WUWA_ANDROID_USER\" get system " +
-                "accelerometer_rotation 2>/dev/null)\n" +
-                "USER_NOW=$(settings --user \"$WUWA_ANDROID_USER\" get system " +
-                "user_rotation 2>/dev/null)\n" +
-                "IGNORE_NOW=$(wm get-ignore-orientation-request 2>/dev/null || true)\n" +
-                "FIXED_NOW=$(wm fixed-to-user-rotation 2>/dev/null | " +
-                "tail -n 1 | tr -d '\\r' || true)\n" +
-                "case \"$IGNORE_NOW\" in *true*|*TRUE*) IGNORE_VALUE=1 ;; " +
-                "*) IGNORE_VALUE=0 ;; esac\n" +
-                "[ \"$ACCEL_NOW\" = \"" + accelerometerRotation + "\" ] || { " +
-                "echo WUWA_ROTATION_RESTORE_ACCEL >&2; exit 96; }\n" +
-                "[ \"$USER_NOW\" = \"" + userRotation + "\" ] || { " +
-                "echo WUWA_ROTATION_RESTORE_USER >&2; exit 97; }\n" +
-                "[ \"$IGNORE_VALUE\" = \"" + expectedIgnore + "\" ] || { " +
-                "echo WUWA_ROTATION_RESTORE_OVERRIDE >&2; exit 98; }\n" +
-                "case \"$FIXED_NOW\" in enabled|disabled|default) " +
-                "[ \"$FIXED_NOW\" = \"" + normalizedFixedMode + "\" ] || { " +
-                "echo WUWA_ROTATION_RESTORE_FIXED >&2; exit 99; } ;; esac\n";
-    }
-
-    private void persistRotationRecoveryMarker(RotationState state)
-            throws OperationException {
-        String script =
-                "MARKER=" + q(ROTATION_RECOVERY_MARKER) + "\n" +
-                "TEMP=\"$MARKER.tmp.$$\"\n" +
-                "mkdir -p \"${MARKER%/*}\" || exit 1\n" +
-                "umask 077\n" +
-                "printf '%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n' " +
-                q(ROTATION_RECOVERY_MAGIC) + " " + state.accelerometerRotation + " " +
-                state.userRotation + " " + state.currentRotation + " " +
-                (state.ignoreOrientationRequest ? "1" : "0") +
-                " " + q(state.fixedToUserRotationMode) + " " + q(state.packageName) +
-                " " + state.capturedAtMillis +
-                " > \"$TEMP\" || { rm -f -- \"$TEMP\"; exit 1; }\n" +
-                "chmod 0644 \"$TEMP\" || { rm -f -- \"$TEMP\"; exit 1; }\n" +
-                "mv -f -- \"$TEMP\" \"$MARKER\" || { " +
-                "rm -f -- \"$TEMP\"; exit 1; }\n" +
-                "[ -s \"$MARKER\" ] || exit 1\n";
-        execute(script, null, NORMAL_TIMEOUT_SECONDS, "保存系统旋转救援状态");
-    }
-
-    private RotationState readPrivateRotationState() {
-        if (!isRotationSessionActive()) return null;
-        return new RotationState(
-                preferences.getInt(KEY_ROTATION_ORIGINAL_ACCELEROMETER, 1),
-                preferences.getInt(KEY_ROTATION_ORIGINAL_USER, 0),
-                preferences.getInt(KEY_ROTATION_ORIGINAL_CURRENT,
-                        preferences.getInt(KEY_ROTATION_ORIGINAL_USER, 0)),
-                preferences.getBoolean(KEY_ROTATION_ORIGINAL_IGNORE_REQUEST, false),
-                preferences.getString(KEY_ROTATION_ORIGINAL_FIXED_MODE, "default"),
-                preferences.getString(KEY_ROTATION_SESSION_PACKAGE, ""),
-                preferences.getLong(KEY_ROTATION_CAPTURED_AT, 0L));
-    }
-
-    private RotationState readPersistentRotationState() throws OperationException {
-        ShellResult result = execute(
-                "MARKER=" + q(ROTATION_RECOVERY_MARKER) + "\n" +
-                "if [ ! -f \"$MARKER\" ]; then printf WUWA_NONE; exit 0; fi\n" +
-                "cat \"$MARKER\" || exit 1",
-                null, NORMAL_TIMEOUT_SECONDS, "读取系统旋转救援状态");
-        String output = result.getStdout().trim();
-        if ("WUWA_NONE".equals(output) || output.isEmpty()) return null;
-
-        String[] lines = output.split("\\r?\\n");
-        String magic = lines.length == 0 ? "" : lines[0].trim();
-        boolean legacy = LEGACY_ROTATION_RECOVERY_MAGIC.equals(magic);
-        boolean v2 = V2_ROTATION_RECOVERY_MAGIC.equals(magic);
-        boolean v3 = ROTATION_RECOVERY_MAGIC.equals(magic);
-        if ((!legacy && !v2 && !v3) ||
-                (legacy && lines.length < 4) || (v2 && lines.length < 6)
-                || (v3 && lines.length < 8)) {
-            throw new OperationException("系统旋转救援状态已损坏，请使用“恢复自动旋转”");
-        }
-        int accelerometer = parseStrictRotationValue(lines[1], 0, 1);
-        int userRotation = parseStrictRotationValue(lines[2], 0, 3);
-        int currentRotation = v3 ? parseStrictRotationValue(lines[3], 0, 3) : userRotation;
-        int offset = v3 ? 1 : 0;
-        boolean ignoreRequest = !legacy &&
-                parseStrictRotationValue(lines[3 + offset], 0, 1) == 1;
-        String fixedMode = legacy ? "default" :
-                normalizeFixedRotationMode(lines[4 + offset]);
-        String packageName = lines[legacy ? 3 : 5 + offset].trim();
-        long capturedAt = v3 ? parsePositiveLong(lines[7]) : 0L;
-        if (!isKnownGamePackage(packageName)) {
-            throw new OperationException("系统旋转救援状态中的游戏包名无效");
-        }
-        return new RotationState(
-                accelerometer, userRotation, currentRotation, ignoreRequest,
-                fixedMode, packageName, capturedAt);
-    }
-
-    private void restoreRotationState(RotationState state) throws OperationException {
-        int accelerometer = state.accelerometerRotation == 0 ? 0 : 1;
-        int userRotation = Math.max(0, Math.min(3, state.userRotation));
-        String fixedMode = normalizeFixedRotationMode(state.fixedToUserRotationMode);
-        String ignoreValue = state.ignoreOrientationRequest ? "true" : "false";
-        AppLogger.info("Rotation", "准备精确恢复旋转状态：auto=" + accelerometer +
-                "，userRotation=" + userRotation + "，ignoreRequest=" + ignoreValue +
-                "，fixedMode=" + fixedMode);
-        String restoreUserMode = accelerometer == 1
-                ? "wm set-user-rotation free >/dev/null 2>&1 || true\n" +
-                "wm user-rotation free >/dev/null 2>&1 || true\n"
-                : userRotationLockScript(userRotation);
-        execute(
-                resetAllOrientationOverridesScript() +
-                freeRotationScript() +
-                rotationUserPrelude() +
-                "wm set-ignore-orientation-request " + ignoreValue +
-                " >/dev/null 2>&1 || true\n" +
-                "wm set-fix-to-user-rotation " + fixedMode +
-                " >/dev/null 2>&1 || true\n" +
-                "wm fixed-to-user-rotation " + fixedMode +
-                " >/dev/null 2>&1 || true\n" +
-                "settings --user \"$WUWA_ANDROID_USER\" put system " +
-                "user_rotation " + userRotation + " || exit 1\n" +
-                restoreUserMode +
-                "settings --user \"$WUWA_ANDROID_USER\" put system " +
-                "accelerometer_rotation " + accelerometer + " || exit 1\n" +
-                verifyRestoredRotationScript(
-                        accelerometer, userRotation,
-                        state.ignoreOrientationRequest, fixedMode),
-                null, NORMAL_TIMEOUT_SECONDS, "恢复方向控制前的系统旋转设置");
-        AppLogger.info("Rotation", "旋转状态逐项校验通过");
-    }
-
-    private void clearRotationRecoveryState() throws OperationException {
-        execute(
-                "MARKER=" + q(ROTATION_RECOVERY_MARKER) + "\n" +
-                "rm -f -- \"$MARKER\" || exit 1\n" +
-                "[ ! -e \"$MARKER\" ] || exit 1",
-                null, NORMAL_TIMEOUT_SECONDS, "清理系统旋转救援状态");
-        clearRotationSessionPreferences();
-    }
-
-    private void clearRotationSessionPreferences() {
-        preferences.edit()
-                .remove(KEY_ROTATION_SESSION_ACTIVE)
-                .remove(KEY_ROTATION_SESSION_PACKAGE)
-                .remove(KEY_ROTATION_ORIGINAL_ACCELEROMETER)
-                .remove(KEY_ROTATION_ORIGINAL_USER)
-                .remove(KEY_ROTATION_ORIGINAL_CURRENT)
-                .remove(KEY_ROTATION_ORIGINAL_IGNORE_REQUEST)
-                .remove(KEY_ROTATION_ORIGINAL_FIXED_MODE)
-                .remove(KEY_ROTATION_SESSION_PHASE)
-                .remove(KEY_ROTATION_CAPTURED_AT)
-                .apply();
-    }
-
-    private static int parseRotationValue(
-            String[] values, int index, int fallback, int minimum, int maximum) {
-        if (index < 0 || index >= values.length) return fallback;
-        try {
-            int value = Integer.parseInt(values[index]);
-            return value >= minimum && value <= maximum ? value : fallback;
-        } catch (NumberFormatException ignored) {
-            return fallback;
-        }
-    }
-
-    private static int parseStrictRotationValue(String value, int minimum, int maximum)
-            throws OperationException {
-        try {
-            int parsed = Integer.parseInt(value.trim());
-            if (parsed >= minimum && parsed <= maximum) return parsed;
-        } catch (NumberFormatException ignored) {
-            // Handled by the common error below.
-        }
-        throw new OperationException("系统旋转救援状态数值无效");
-    }
-
-    private static long parsePositiveLong(String value) {
-        try {
-            return Math.max(0L, Long.parseLong(value.trim()));
-        } catch (NumberFormatException ignored) {
-            return 0L;
-        }
-    }
-
-    /**
-     * The settings CLI otherwise may read or write user 0 on some tablet and work-profile
-     * builds even when the visible Android user is different. Resolve the active user for every
-     * rotation transaction so the quick-settings auto-rotate state and our shell state agree.
-     */
-    private static String rotationUserPrelude() {
-        return "WUWA_ANDROID_USER=$(am get-current-user 2>/dev/null | tr -d '\\r')\n" +
-                "case \"$WUWA_ANDROID_USER\" in ''|*[!0-9]*) WUWA_ANDROID_USER=0 ;; esac\n";
-    }
-
-    private static boolean isKnownGamePackage(String packageName) {
-        return "com.kurogame.mingchao".equals(packageName) ||
-                "com.kurogame.mingchao.bilibili".equals(packageName) ||
-                "com.kurogame.wutheringwaves.global".equals(packageName);
-    }
-
-    private static String normalizeFixedRotationMode(String value) {
-        if (value == null) return "default";
-        String normalized = value.trim().toLowerCase(Locale.ROOT);
-        return "enabled".equals(normalized) || "disabled".equals(normalized)
-                ? normalized : "default";
-    }
-
-    private static final class RotationState {
-        final int accelerometerRotation;
-        final int userRotation;
-        final int currentRotation;
-        final boolean ignoreOrientationRequest;
-        final String fixedToUserRotationMode;
-        final String packageName;
-        final long capturedAtMillis;
-
-        RotationState(
-                int accelerometerRotation, int userRotation,
-                int currentRotation, boolean ignoreOrientationRequest,
-                String fixedToUserRotationMode,
-                String packageName) {
-            this(accelerometerRotation, userRotation, currentRotation,
-                    ignoreOrientationRequest, fixedToUserRotationMode,
-                    packageName, System.currentTimeMillis());
-        }
-
-        RotationState(
-                int accelerometerRotation, int userRotation, int currentRotation,
-                boolean ignoreOrientationRequest, String fixedToUserRotationMode,
-                String packageName, long capturedAtMillis) {
-            this.accelerometerRotation = accelerometerRotation;
-            this.userRotation = userRotation;
-            this.currentRotation = currentRotation;
-            this.ignoreOrientationRequest = ignoreOrientationRequest;
-            this.fixedToUserRotationMode = normalizeFixedRotationMode(fixedToUserRotationMode);
-            this.packageName = packageName == null ? "" : packageName;
-            this.capturedAtMillis = capturedAtMillis;
-        }
-    }
-
-    public static final class RotationRecoveryInfo {
-        public final boolean automaticRotationEnabled;
-        public final int userRotation;
-        public final int currentRotation;
-        public final String phase;
-        public final long capturedAtMillis;
-        public final String packageName;
-
-        RotationRecoveryInfo(
-                boolean automaticRotationEnabled, int userRotation, int currentRotation,
-                String phase, long capturedAtMillis, String packageName) {
-            this.automaticRotationEnabled = automaticRotationEnabled;
-            this.userRotation = userRotation;
-            this.currentRotation = currentRotation;
-            this.phase = phase == null ? ROTATION_PHASE_ACTIVE : phase;
-            this.capturedAtMillis = capturedAtMillis;
-            this.packageName = packageName == null ? "" : packageName;
-        }
-    }
-
     public static final class SystemLoadSample {
         public final long cpuTotal;
         public final long cpuIdle;
@@ -1075,138 +339,410 @@ public final class ConfigRepository {
         }
     }
 
-    private void requireOfficialConfig() throws OperationException {
-        if (!officialConfigBundle.isReady() && !officialConfigBundle.prepare()) {
-            throw new OperationException("内置游戏原配置缺失或已损坏，请重新安装 App");
-        }
-        if (officialConfigBundle.files().isEmpty()) {
-            throw new OperationException("内置游戏原配置为空，请重新安装 App");
-        }
-    }
-
-    private void restoreOfficialFromPrivateDirectoryWithRoot(GameServer server)
+    public void setForceQualityHookEnabled(GameServer server, boolean enabled)
             throws OperationException {
-        List<File> files = officialConfigBundle.files();
-        StringBuilder script = new StringBuilder();
-        script.append("TARGET=").append(q(server.getConfigDirectory())).append("\n")
-                .append("if [ ! -d \"$TARGET\" ]; then echo WUWA_TARGET_MISSING >&2; exit 40; fi\n");
-        for (File file : files) {
-            String destination = server.getConfigDirectory() + "/" + file.getName();
-            script.append("cp -f ").append(q(file.getAbsolutePath())).append(" ")
-                    .append(q(destination))
-                    .append(" || { echo WUWA_RESTORE_OFFICIAL_COPY_FAILED:")
-                    .append(file.getName()).append(" >&2; exit 50; }\n");
-        }
-        for (File file : files) {
-            String destination = server.getConfigDirectory() + "/" + file.getName();
-            script.append("cmp -s ").append(q(file.getAbsolutePath())).append(" ")
-                    .append(q(destination))
-                    .append(" || { echo WUWA_RESTORE_OFFICIAL_VERIFY_FAILED:")
-                    .append(file.getName()).append(" >&2; exit 51; }\n");
-        }
-        execute(script.toString(), null, COPY_TIMEOUT_SECONDS, "恢复内置游戏原配置");
-    }
-
-    private void restoreOfficialThroughShizukuStaging(GameServer server)
-            throws OperationException {
-        String token = UUID.randomUUID().toString().replace("-", "");
-        String staging = "/data/local/tmp/wuwa_official_config_" + token;
-        List<File> files = officialConfigBundle.files();
-        try {
-            execute(
-                    "umask 077; rm -rf -- " + q(staging) + " && mkdir -p " + q(staging),
-                    null,
-                    NORMAL_TIMEOUT_SECONDS,
-                    "准备内置游戏原配置临时目录");
-            for (File file : files) {
-                stagePrivateFile(file, staging + "/" + file.getName());
-            }
-
-            StringBuilder script = new StringBuilder();
-            script.append("TARGET=").append(q(server.getConfigDirectory())).append("\n")
-                    .append("if [ ! -d \"$TARGET\" ]; then echo WUWA_TARGET_MISSING >&2; exit 40; fi\n");
-            for (File file : files) {
-                String source = staging + "/" + file.getName();
-                String destination = server.getConfigDirectory() + "/" + file.getName();
-                script.append("cp -f ").append(q(source)).append(" ").append(q(destination))
-                        .append(" || { echo WUWA_RESTORE_OFFICIAL_COPY_FAILED:")
-                        .append(file.getName()).append(" >&2; exit 50; }\n");
-            }
-            for (File file : files) {
-                String source = staging + "/" + file.getName();
-                String destination = server.getConfigDirectory() + "/" + file.getName();
-                script.append("cmp -s ").append(q(source)).append(" ").append(q(destination))
-                        .append(" || { echo WUWA_RESTORE_OFFICIAL_VERIFY_FAILED:")
-                        .append(file.getName()).append(" >&2; exit 51; }\n");
-            }
-            execute(script.toString(), null, COPY_TIMEOUT_SECONDS, "恢复内置游戏原配置");
-        } finally {
-            try {
-                privilegeManager.execute(
-                        "rm -rf -- " + q(staging), null, NORMAL_TIMEOUT_SECONDS);
-            } catch (Exception ignored) {
-                // Random app-owned staging directory; cleanup is best effort.
-            }
-        }
-    }
-
-    private void runBackupTransaction(GameServer server) throws OperationException {
-        String target = server.getConfigDirectory();
-        String backup = getBackupDirectory(server);
-        String legacy = server.getLegacyBackupDirectory();
-        String temporary = backup + ".tmp_" +
-                UUID.randomUUID().toString().replace("-", "");
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String value = enabled ? "1" : "0";
         String script =
-                "TARGET=" + q(target) + "\n" +
-                "BACKUP=" + q(backup) + "\n" +
-                "LEGACY=" + q(legacy) + "\n" +
-                "TEMP=" + q(temporary) + "\n" +
-                "if [ ! -d \"$TARGET\" ]; then\n" +
-                "  echo WUWA_TARGET_MISSING >&2; exit 40\n" +
+                "DIR=" + q(directory) + "\n" +
+                "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n" +
+                "chmod 0777 \"$DIR\" 2>/dev/null || true\n" +
+                "printf '%s' '" + value + "' > \"$DIR/enabled\" || { " +
+                "echo WUWA_HOOK_WRITE_FAILED >&2; exit 91; }\n" +
+                "chmod 0666 \"$DIR/enabled\" 2>/dev/null || true\n" +
+                "VALUE=$(cat \"$DIR/enabled\" 2>/dev/null)\n" +
+                "[ \"$VALUE\" = \"" + value + "\" ] || { " +
+                "echo WUWA_HOOK_VERIFY_FAILED >&2; exit 92; }\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS, "写入画质增强开关");
+    }
+
+    /** Writes the selected LSPosed hook profile (extreme / limit). Read at game startup. */
+    public void setForceQualityHookMode(GameServer server, String mode)
+            throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String value = mode == null ? HOOK_MODE_EXTREME : mode.trim();
+        if (!HOOK_MODE_EXTREME.equals(value) && !HOOK_MODE_LIMIT.equals(value)) {
+            throw new OperationException("无效的画质档位");
+        }
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String script =
+                "DIR=" + q(directory) + "\n" +
+                "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n" +
+                "chmod 0777 \"$DIR\" 2>/dev/null || true\n" +
+                "printf '%s' '" + value + "' > \"$DIR/" + HOOK_MODE_FILE + "\" || { " +
+                "echo WUWA_HOOK_WRITE_FAILED >&2; exit 91; }\n" +
+                "chmod 0666 \"$DIR/" + HOOK_MODE_FILE + "\" 2>/dev/null || true\n" +
+                "VALUE=$(cat \"$DIR/" + HOOK_MODE_FILE + "\" 2>/dev/null)\n" +
+                "[ \"$VALUE\" = \"" + value + "\" ] || { " +
+                "echo WUWA_HOOK_VERIFY_FAILED >&2; exit 92; }\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS, "写入画质档位");
+    }
+
+    /** Writes the frame-rate target before publishing the switch read by the game. */
+    public void setForceQualityFrameRate(GameServer server, boolean enabled, int fps)
+            throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        execute(frameRateSettingsScript(directory, enabled, fps), null, NORMAL_TIMEOUT_SECONDS,
+                "同步原生帧率设置");
+    }
+
+    static String frameRateSettingsScript(String directory, boolean enabled, int fps) {
+        int value = fps >= 30 && fps <= 360 ? fps : 120;
+        return "DIR=" + q(directory) + "\n"
+                + "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n"
+                + """
+                umask 022
+                write_setting() {
+                  printf '%s' "$2" > "$DIR/$1" || { echo "WUWA_HOOK_WRITE_FAILED:$1" >&2; exit 91; }
+                  chmod a+r "$DIR/$1" 2>/dev/null || true
+                  [ "$(cat "$DIR/$1")" = "$2" ] || { echo "WUWA_HOOK_VERIFY_FAILED:$1" >&2; exit 92; }
+                }
+                """
+                + "write_setting " + HOOK_TARGET_FPS_FILE + " " + value + "\n"
+                + "write_setting " + HOOK_NATIVE_120_FILE + " " + (enabled ? "1" : "0") + "\n";
+    }
+
+    /**
+     * UE4 的 {@code UGameUserSettings::FrameRateLimit} 会在引擎启动后覆盖 t.MaxFPS / SetFramePace，
+     * 只从 hook 里设 CVar 压不住游戏菜单里的 30fps 上限。这里直接改写 GameUserSettings.ini，
+     * 让引擎启动时就读到目标值。
+     */
+    public void setGameFrameRateLimit(GameServer server, int fps) throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        int value = fps >= 30 && fps <= 360 ? fps : 120;
+        String script = "FPS=" + value + "\n" + frameRateLimitScript(server.getConfigDirectory());
+        execute(script, null, NORMAL_TIMEOUT_SECONDS, "写入帧率上限");
+    }
+
+    /** Persists the startup-only render scale when the user confirms the slider change. */
+    public void writeRootRenderScale(GameServer server, String scale) throws OperationException {
+        File staging = new File(appContext.getCacheDir(), "root-render-" + UUID.randomUUID());
+        if (!staging.mkdir()) throw new OperationException("无法准备渲染精度启动参数");
+        File commandLine = new File(staging, COMMAND_LINE_FILE);
+        try {
+            try (OutputStream output = new FileOutputStream(commandLine)) {
+                String content = "../../../Client/Client.uproject -mcsf=" + rootRenderScale(scale) + "\n";
+                output.write(content.getBytes(StandardCharsets.UTF_8));
+            }
+            execute(PresetInstallScript.build(server.getPackageName(), staging.getAbsolutePath(),
+                    null, server.getClientDirectory()), null, NORMAL_TIMEOUT_SECONDS,
+                    "写入渲染精度启动参数");
+        } catch (IOException error) {
+            throw new OperationException("无法写入渲染精度启动参数", error);
+        } finally {
+            commandLine.delete();
+            staging.delete();
+        }
+    }
+
+    private static String rootRenderScale(String scale) {
+        if (scale == null || !scale.matches("[0-9]{1,2}(\\.[0-9]{1,2})?")) return "2.0";
+        float parsed = Float.parseFloat(scale);
+        if (parsed < 0.5f || parsed > 4.0f) return "2.0";
+        return String.format(Locale.US, "%.1f", Math.min(4.0f, parsed * 2.0f));
+    }
+
+    /**
+     * Shared shell body: expects {@code FPS} to hold a validated 30–360 integer, rewrites the
+     * FrameRateLimit line, re-aligns ownership/mode with the config directory and verifies it.
+     */
+    private static String frameRateLimitScript(String configDirectory) {
+        String file = configDirectory + "/" + GAME_USER_SETTINGS_FILE;
+        return "F=" + q(file) + "\n" +
+                "[ -f \"$F\" ] || exit 0\n" +
+                "if grep -q '^FrameRateLimit=' \"$F\"; then\n" +
+                "  sed -i \"s/^FrameRateLimit=.*/FrameRateLimit=${FPS}.000000/\" \"$F\" || { " +
+                "echo WUWA_FPS_WRITE_FAILED >&2; exit 96; }\n" +
+                "else\n" +
+                "  printf '\\n[/Script/Engine.GameUserSettings]\\nFrameRateLimit=%s.000000\\n' \"$FPS\" " +
+                ">> \"$F\" || { echo WUWA_FPS_WRITE_FAILED >&2; exit 96; }\n" +
                 "fi\n" +
-                "if [ -z \"$(ls -A \"$TARGET\" 2>/dev/null)\" ]; then\n" +
-                "  echo WUWA_TARGET_EMPTY >&2; exit 41\n" +
+                "OWNER=$(stat -c '%u:%g' \"$(dirname \"$F\")\" 2>/dev/null || true)\n" +
+                "[ -z \"$OWNER\" ] || chown \"$OWNER\" \"$F\" 2>/dev/null || true\n" +
+                "chmod 0660 \"$F\" 2>/dev/null || true\n" +
+                "grep -q \"^FrameRateLimit=${FPS}.000000$\" \"$F\" || { " +
+                "echo WUWA_FPS_VERIFY_FAILED >&2; exit 97; }\n";
+    }
+
+    /**
+     * Writes the user-tuned CVar list ({@code key=value} per line) read by the native payload at
+     * startup. Entries missing from the map keep the payload's built-in default.
+     */
+    public void writeQualityParameters(GameServer server, Map<String, String> values)
+            throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        if (values == null) values = Collections.emptyMap();
+        StringBuilder body = new StringBuilder();
+        for (Map.Entry<String, String> entry : values.entrySet()) {
+            String key = entry.getKey() == null ? "" : entry.getKey().trim();
+            String value = entry.getValue() == null ? "" : entry.getValue().trim();
+            if (QualityParameter.isExperimentalOverride(key)) continue;
+            // Both sides land in a shell heredoc, so only accept the CVar charset.
+            if (!key.matches("[A-Za-z0-9._]{3,96}")) continue;
+            if (!value.matches("[-0-9.]{1,16}")) continue;
+            body.append(key).append('=').append(value).append('\n');
+        }
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String heredoc = "cat > \"$DIR/" + HOOK_PARAMS_FILE + "\" <<'WUWA_PARAMS'\n"
+                + body + "WUWA_PARAMS\n";
+        String script =
+                "DIR=" + q(directory) + "\n" +
+                "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n" +
+                "chmod 0777 \"$DIR\" 2>/dev/null || true\n" +
+                heredoc +
+                "[ -f \"$DIR/" + HOOK_PARAMS_FILE + "\" ] || { " +
+                "echo WUWA_HOOK_WRITE_FAILED >&2; exit 91; }\n" +
+                "chmod 0666 \"$DIR/" + HOOK_PARAMS_FILE + "\" 2>/dev/null || true\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS, "写入画质参数");
+    }
+
+    /**
+     * 用户点“确认修改”后才写这个文件。payload 启动时先看 confirmed=1，才读 params.txt；
+     * 这样未确认的改动、清除后残留的旧参数都不会生效。
+     */
+    public void writeQualityActiveConfig(GameServer server, Map<String, String> values)
+            throws OperationException {
+        StringBuilder features = new StringBuilder();
+        if (values != null) {
+            for (String key : values.keySet()) {
+                if (key == null || QualityParameter.isExperimentalOverride(key)
+                        || !key.matches("[A-Za-z0-9._]{3,96}")) continue;
+                if (features.length() > 0) features.append(',');
+                features.append(key);
+            }
+        }
+        writeQualityActiveBody(server,
+                "confirmed=1\nfeatures=" + features + "\n");
+    }
+
+    public void clearQualityActiveConfig(GameServer server) throws OperationException {
+        writeQualityActiveBody(server, "confirmed=0\n");
+    }
+
+    /** Removes unavailable overrides without changing other parameters or their confirmation. */
+    public void removeUnavailableQualityOverrides() throws OperationException {
+        StringBuilder script = new StringBuilder("set --");
+        for (GameServer server : GameServer.values()) {
+            script.append(' ').append(q(server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME));
+        }
+        script.append('\n').append("""
+                [ "$(id -u)" = 0 ] || exit 90
+                TEMP=$(mktemp /data/local/tmp/wuwa_params.XXXXXXXX) || exit 90
+                trap 'rm -f -- "$TEMP"' EXIT
+                KEYS='r[.]Kuro[.]SkeletalMesh[.](EnableKuroDistanceLOD|LODDistanceScale)|r[.]Shadow[.](MaxResolution|MaxCSMResolution|DistanceScale)|foliage[.]DensityScale|__far_render'
+                for dir do
+                  params="$dir/params.txt"
+                  active="$dir/active.conf"
+                  if [ -f "$params" ] && [ ! -L "$params" ]; then
+                    sed -E '
+                      s/^[[:space:]]*('"$KEYS"')[[:space:]]*=.*$//I
+                      t remove_npc
+                      b
+                      :remove_npc
+                      d
+                    ' "$params" > "$TEMP" || exit 91
+                    cmp -s "$TEMP" "$params" || { cat "$TEMP" > "$params" || exit 91; }
+                  fi
+                  if [ -f "$active" ] && [ ! -L "$active" ]; then
+                    sed -E '/^features=/ {
+                      :remove_npc
+                      s/(^features=|,)('"$KEYS"')(,|$)/\\1/I
+                      t remove_npc
+                      s/,$//
+                    }' "$active" > "$TEMP" || exit 91
+                    cmp -s "$TEMP" "$active" || { cat "$TEMP" > "$active" || exit 91; }
+                  fi
+                done
+                """);
+        execute(script.toString(), null, NORMAL_TIMEOUT_SECONDS, "清理未开放画质参数");
+    }
+
+    /** 控制游戏设置里是否强制显示“插帧/Vulkan”行：enabled=false 时放 ui_spoof_off 文件。 */
+    public void setGameUiSpoofEnabled(GameServer server, boolean enabled)
+            throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String script =
+                "DIR=" + q(directory) + "\n" +
+                "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n" +
+                (enabled
+                        ? "rm -f \"$DIR/ui_spoof_off\" 2>/dev/null || true\n" +
+                          "touch \"$DIR/ui_spoof\" && chmod 0666 \"$DIR/ui_spoof\"\n"
+                        : "rm -f \"$DIR/ui_spoof\" 2>/dev/null || true\n" +
+                          "touch \"$DIR/ui_spoof_off\" && chmod 0666 \"$DIR/ui_spoof_off\"\n") +
+                "exit 0\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS, "切换游戏设置显示项");
+    }
+
+    private void writeQualityActiveBody(GameServer server, String body)
+            throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String script =
+                "DIR=" + q(directory) + "\n" +
+                "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n" +
+                "cat > \"$DIR/active.conf\" <<'WUWA_ACTIVE'\n" + body + "WUWA_ACTIVE\n" +
+                "chmod 0666 \"$DIR/active.conf\" 2>/dev/null || true\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS, "写入确认状态");
+    }
+
+    /**
+     * True when the LSPosed payload has injected into the game at least once and installed all
+     * three inline hooks. The payload writes this state file next to its enabled flag.
+     */
+    public boolean isForceQualityHookActive(GameServer server) throws OperationException {
+        if (server == null) return false;
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String script =
+                "DIR=" + q(directory) + "\n" +
+                "if [ -f \"$DIR/state.txt\" ]; then cat \"$DIR/state.txt\"; fi\n";
+        ShellResult result = execute(
+                script, null, NORMAL_TIMEOUT_SECONDS, "检测画质增强状态");
+        return result.getStdout().contains("hooks_ready=1");
+    }
+
+    /**
+     * Reads LSPosed's own SQLite config to decide whether this app is enabled as a module and the
+     * selected game is inside its scope. Requires Root (the database lives in /data/adb/lspd);
+     * returns null when the database cannot be read, so the caller can fall back to the payload
+     * state file.
+     */
+    /**
+     * 探测 LSPosed 是否真正接管本模块：优先读 LSPosed 自己的 modules_config.db（启用 + 作用域），
+     * 数据库不可读时退回 payload 心跳（state.txt 里的 hooks_ready=1）。
+     */
+    public LspState probeLspState(GameServer server) {
+        if (server == null) return LspState.unknown();
+        boolean lspd = false;
+        try {
+            ShellResult result = execute(
+                    "ls -d /data/adb/lspd 2>/dev/null", null, 8, "检测 LSPosed");
+            lspd = result.getStdout().contains("/data/adb/lspd");
+        } catch (Exception ignored) {
+            // No privileged shell yet: fall back to package presence.
+        }
+        boolean installed = lspd
+                || isPackageInstalled("org.lsposed.manager")
+                || isPackageInstalled("com.lsposed.manager");
+
+        File copy = new File(appContext.getCacheDir(), "lsposed_modules.db");
+        deleteLsposedCopy(copy);
+        String destination = copy.getAbsolutePath();
+        int uid = android.os.Process.myUid();
+        String script =
+                "DB=/data/adb/lspd/config/modules_config.db\n" +
+                "[ -f \"$DB\" ] || DB=$(find /data/adb/lspd -name 'modules_config.db' " +
+                "2>/dev/null | head -n 1)\n" +
+                "[ -n \"$DB\" ] || { echo WUWA_LSP_DB_MISSING >&2; exit 93; }\n" +
+                "cp -f \"$DB\" " + q(destination) + " 2>/dev/null || { " +
+                "echo WUWA_LSP_DB_COPY_FAILED >&2; exit 94; }\n" +
+                "if [ -f \"$DB-wal\" ]; then cp -f \"$DB-wal\" " + q(destination + "-wal") +
+                " 2>/dev/null; fi\n" +
+                // 活库的 -shm 复制过来可能与主库/WAL 不一致，导致 SQLite 回退到旧快照；
+                // 只带主库和 WAL，让 SQLite 自己重建 shm 并重放日志。
+                "rm -f " + q(destination + "-shm") + " 2>/dev/null\n" +
+                "chown " + uid + ":" + uid + " " + q(destination) + " 2>/dev/null\n" +
+                "chmod 600 " + q(destination) + " 2>/dev/null\n" +
+                "chown " + uid + ":" + uid + " " + q(destination + "-wal") + " 2>/dev/null\n" +
+                "chmod 600 " + q(destination + "-wal") + " 2>/dev/null\n";
+        boolean dbUnderstood = false;
+        boolean enabled = false;
+        boolean scoped = false;
+        try {
+            execute(script, null, NORMAL_TIMEOUT_SECONDS, "读取 LSPosed 模块配置");
+            if (copy.isFile() && copy.length() > 0L) {
+                LsposedConfigReader.Flags flags = LsposedConfigReader.readFlags(
+                        copy, appContext.getPackageName(), server.getPackageName());
+                dbUnderstood = flags.understood;
+                enabled = flags.enabled;
+                scoped = flags.scoped;
+            }
+        } catch (Exception error) {
+            AppLogger.warn("LSP", "读取 LSPosed 配置失败：" + error.getMessage());
+        } finally {
+            deleteLsposedCopy(copy);
+        }
+
+        boolean injected = isHookInjected(server);
+        LspState state = dbUnderstood
+                ? LspState.fromDatabase(installed, enabled, scoped, injected)
+                : LspState.fromHeartbeat(installed, injected);
+        AppLogger.warn("LSP", "探测 installed=" + state.installed
+                + " db=" + dbUnderstood + " enabled=" + state.enabled
+                + " scoped=" + state.scoped + " injected=" + state.injected
+                + " active=" + state.active + " reason=" + state.reason);
+        return state;
+    }
+
+    private boolean isPackageInstalled(String packageName) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                appContext.getPackageManager().getPackageInfo(
+                        packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0));
+            } else {
+                appContext.getPackageManager().getPackageInfo(packageName, 0);
+            }
+            return true;
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    /** payload 在游戏进程里写过 hooks_ready=1 即说明注入链路通过。 */
+    private boolean isHookInjected(GameServer server) {
+        try {
+            String statePath = server.getFilesDirectory() + "/"
+                    + HOOK_DIRECTORY_NAME + "/" + HOOK_STATE_FILE;
+            ShellResult result = execute("cat " + q(statePath) + " 2>/dev/null",
+                    null, 8, "检测注入心跳");
+            return result.getStdout().contains("hooks_ready=1");
+        } catch (Exception error) {
+            return false;
+        }
+    }
+
+    private static void deleteLsposedCopy(File copy) {
+        if (copy == null) return;
+        //noinspection ResultOfMethodCallIgnored
+        copy.delete();
+        //noinspection ResultOfMethodCallIgnored
+        new File(copy.getAbsolutePath() + "-wal").delete();
+        //noinspection ResultOfMethodCallIgnored
+        new File(copy.getAbsolutePath() + "-shm").delete();
+    }
+
+    /**
+     * Restoring the game's original config must also remove the launch file this app injected.
+     * Only that single file is deleted; every other file in the Client directory is left alone.
+     */
+    static String commandLineRemovalScript(GameServer server) {
+        String client = server.getClientDirectory();
+        return "CLIENT=" + q(client) + "\n" +
+                "DEST=\"$CLIENT/" + COMMAND_LINE_FILE + "\"\n" +
+                "if [ -e \"$DEST\" ] || [ -L \"$DEST\" ]; then\n" +
+                "  chmod 0644 \"$DEST\" 2>/dev/null || true\n" +
+                "  rm -f -- \"$DEST\" || { echo WUWA_RESTORE_COMMAND_LINE_DELETE_FAILED >&2; exit 52; }\n" +
                 "fi\n" +
-                legacyBackupMigrationScript() +
-                "if [ -f \"$BACKUP/" + BACKUP_MARKER + "\" ]; then exit 0; fi\n" +
-                "if [ -e \"$BACKUP\" ] || [ -L \"$BACKUP\" ]; then\n" +
-                "  echo WUWA_INCOMPLETE_BACKUP >&2; exit 42\n" +
-                "fi\n" +
-                safeCopyPreflight("$TARGET", "$TEMP") +
-                "mkdir -p \"${BACKUP%/*}\" || { echo WUWA_BACKUP_PREPARE_FAILED >&2; exit 42; }\n" +
-                "mkdir \"$TEMP\" || { echo WUWA_BACKUP_PREPARE_FAILED >&2; exit 42; }\n" +
-                contentOnlyTreeCopy("$TARGET", "$TEMP", false,
-                        "WUWA_BACKUP_COPY_FAILED") +
-                ": > \"$TEMP/" + BACKUP_MARKER + "\" || { rm -rf -- \"$TEMP\"; echo WUWA_BACKUP_MARK_FAILED >&2; exit 44; }\n" +
-                "mv \"$TEMP\" \"$BACKUP\" || { rm -rf -- \"$TEMP\"; echo WUWA_BACKUP_MARK_FAILED >&2; exit 44; }\n";
-        execute(script, null, COPY_TIMEOUT_SECONDS, "首次完整备份");
+                "[ ! -e \"$DEST\" ] || { echo WUWA_RESTORE_COMMAND_LINE_DELETE_FAILED >&2; exit 52; }\n";
     }
 
     private void replaceFromPrivateDirectoryWithRoot(GameServer server, QualityPreset preset)
             throws OperationException {
-        String target = server.getConfigDirectory();
         File selectedDirectory = getPresetDirectory(preset);
-        File engine = new File(selectedDirectory, ENGINE_FILE);
-        File device = new File(selectedDirectory, DEVICE_PROFILE_FILE);
-        String script =
-                "TARGET=" + q(target) + "\n" +
-                "if [ ! -d \"$TARGET\" ]; then echo WUWA_TARGET_MISSING >&2; exit 40; fi\n" +
-                "cp -f " + q(engine.getAbsolutePath()) + " \"$TARGET/" + ENGINE_FILE + "\" || { echo WUWA_REPLACE_FAILED_ENGINE >&2; exit 45; }\n" +
-                "cp -f " + q(device.getAbsolutePath()) + " \"$TARGET/" + DEVICE_PROFILE_FILE + "\" || { echo WUWA_REPLACE_FAILED_DEVICE >&2; exit 45; }\n" +
-                "cmp -s " + q(engine.getAbsolutePath()) + " \"$TARGET/" + ENGINE_FILE + "\" || { echo WUWA_VERIFY_FAILED_ENGINE >&2; exit 45; }\n" +
-                "cmp -s " + q(device.getAbsolutePath()) + " \"$TARGET/" + DEVICE_PROFILE_FILE + "\" || { echo WUWA_VERIFY_FAILED_DEVICE >&2; exit 45; }\n";
-        execute(script, null, NORMAL_TIMEOUT_SECONDS, "替换画质预设");
+        String script = PresetInstallScript.build(
+                server.getPackageName(), selectedDirectory.getAbsolutePath(),
+                server.getConfigDirectory(),
+                server.getClientDirectory());
+        execute(script, null, NORMAL_TIMEOUT_SECONDS + 4, "替换画质预设");
     }
 
     private void replaceThroughShizukuStaging(GameServer server, QualityPreset preset)
             throws OperationException {
         String token = UUID.randomUUID().toString().replace("-", "");
         String staging = "/data/local/tmp/wuwa_config_manager_" + token;
-        String stagedEngine = staging + "/" + ENGINE_FILE;
-        String stagedDevice = staging + "/" + DEVICE_PROFILE_FILE;
         File selectedDirectory = getPresetDirectory(preset);
-        File engine = new File(selectedDirectory, ENGINE_FILE);
-        File device = new File(selectedDirectory, DEVICE_PROFILE_FILE);
 
         try {
             execute(
@@ -1214,18 +750,14 @@ public final class ConfigRepository {
                     null,
                     NORMAL_TIMEOUT_SECONDS,
                     "准备 Shizuku 临时目录");
-            stagePrivateFile(engine, stagedEngine);
-            stagePrivateFile(device, stagedDevice);
-
-            String target = server.getConfigDirectory();
-            String script =
-                    "TARGET=" + q(target) + "\n" +
-                    "if [ ! -d \"$TARGET\" ]; then echo WUWA_TARGET_MISSING >&2; exit 40; fi\n" +
-                    "cp -f " + q(stagedEngine) + " \"$TARGET/" + ENGINE_FILE + "\" || { echo WUWA_REPLACE_FAILED_ENGINE >&2; exit 45; }\n" +
-                    "cp -f " + q(stagedDevice) + " \"$TARGET/" + DEVICE_PROFILE_FILE + "\" || { echo WUWA_REPLACE_FAILED_DEVICE >&2; exit 45; }\n" +
-                    "cmp -s " + q(stagedEngine) + " \"$TARGET/" + ENGINE_FILE + "\" || { echo WUWA_VERIFY_FAILED_ENGINE >&2; exit 45; }\n" +
-                    "cmp -s " + q(stagedDevice) + " \"$TARGET/" + DEVICE_PROFILE_FILE + "\" || { echo WUWA_VERIFY_FAILED_DEVICE >&2; exit 45; }\n";
-            execute(script, null, NORMAL_TIMEOUT_SECONDS, "替换画质预设");
+            for (String fileName : presetFiles(preset)) {
+                stagePrivateFile(new File(selectedDirectory, fileName), staging + "/" + fileName);
+            }
+            String script = PresetInstallScript.build(
+                    server.getPackageName(), staging,
+                    server.getConfigDirectory(),
+                    server.getClientDirectory());
+            execute(script, null, NORMAL_TIMEOUT_SECONDS + 4, "替换画质预设");
         } finally {
             try {
                 privilegeManager.execute(
@@ -1299,6 +831,9 @@ public final class ConfigRepository {
         AppLogger.debug("Shell", operation + " 成功；耗时=" +
                 (android.os.SystemClock.elapsedRealtime() - startedAt) + "ms；exit=" +
                 result.getExitCode());
+        if (!result.getStderr().trim().isEmpty()) {
+            AppLogger.warn("Shell", operation + "；" + limitLogText(result.getStderr()));
+        }
         return result;
     }
 
@@ -1310,89 +845,77 @@ public final class ConfigRepository {
 
     private String describeShellFailure(String operation, ShellResult result) {
         String stderr = result.getStderr().trim();
-        if (stderr.contains("WUWA_RESTORE_OFFICIAL_COPY_FAILED")) {
-            return "恢复内置游戏原配置时复制失败，请确认游戏已完全退出并重新检测 Root/Shizuku 权限" + detail(stderr);
-        }
-        if (stderr.contains("WUWA_RESTORE_OFFICIAL_VERIFY_FAILED")) {
-            return "恢复内置游戏原配置后校验失败，目标文件与安装包内置文件不一致" + detail(stderr);
-        }
         if (stderr.contains("WUWA_TARGET_MISSING") || stderr.contains("WUWA_TARGET_EMPTY")) {
             return "未找到游戏配置文件，请确保已安装游戏并至少运行过一次";
         }
-        if (stderr.contains("WUWA_NO_BACKUP")) {
-            return "没有可用的备份，无法恢复";
-        }
-        if (stderr.contains("WUWA_NO_MANUAL_BACKUP")) {
-            return "这份手动备份不存在或不完整，无法恢复。请返回备份列表重新选择。";
-        }
-        if (stderr.contains("WUWA_BACKUP_PREPARE_FAILED")) {
-            return "无法创建备份目录，请检查 Download 目录访问权限" + detail(stderr);
-        }
-        if (stderr.contains("WUWA_INCOMPLETE_BACKUP")) {
-            return "检测到上次中断后遗留的不完整备份目录。为避免误删文件，本次操作已安全终止。\n\n" +
-                    "请在“备份”页面确认存储位置后，手动移走对应服务器的无效备份目录，再重新操作。" +
+        if (stderr.contains("WUWA_FORCE_STOP_FAILED")) {
+            return "游戏未能完全退出，操作已停止。请重新检测 Root / Shizuku 权限后重试。" +
                     detail(stderr);
         }
-        if (stderr.contains("WUWA_STORAGE_CREATE_FAILED")) {
-            return "无法创建新的备份存储目录，请检查路径是否有效，以及 Root/Shizuku 是否仍可访问该位置"
+        if (stderr.contains("WUWA_GAME_STILL_RUNNING")) {
+            return "游戏仍在运行，为避免覆盖失败已停止操作。请彻底退出游戏后重试。" +
+                    detail(stderr);
+        }
+        if (stderr.contains("WUWA_REPAIR_NOT_EMPTY")) {
+            return "重建配置目录失败：清理后仍检测到残留内容。为避免产生半更新配置，请重启手机后重试。" +
+                    detail(stderr);
+        }
+        if (stderr.contains("WUWA_PRESET_ROLLBACK_FAILED")) {
+            return "配置操作失败，部分原文件未能恢复。请导出诊断日志查看受影响的文件。"
                     + detail(stderr);
         }
-        if (stderr.contains("WUWA_BACKUP_COPY_FAILED")) {
-            return "备份复制失败，原配置未被替换" + detail(stderr);
+        if (stderr.contains("WUWA_PRESET_BACKUP_FAILED")) {
+            return "无法备份原配置，已停止操作。" + detail(stderr);
         }
-        if (stderr.contains("WUWA_BACKUP_MARK_FAILED")) {
-            return "备份文件已复制，但无法创建成功标记；为安全起见已终止替换" + detail(stderr);
+        if (stderr.contains("WUWA_PRESET_SOURCE_MISSING")) {
+            return "安装包中的预设文件缺失。请重新安装画质助手。" + detail(stderr);
         }
-        if (stderr.contains("WUWA_BACKUP_MIGRATION_FAILED")) {
-            return "检测到旧版本备份，但无法将它安全复制到新的 Wuwa CFBP 目录。\n\n" +
-                    "为避免覆盖原始配置，本次操作已终止。请检查存储空间和权限后重试。" +
-                    detail(stderr);
+        if (stderr.contains("WUWA_PRESET_UNREADABLE")) {
+            return "无法确认游戏能读取新文件，已撤销本次变更。"
+                    + "当前权限可能受系统限制，可尝试有 Root 权限的设备。" + detail(stderr);
         }
-        if (stderr.contains("WUWA_MANUAL_BACKUP_PREPARE_FAILED")) {
-            return "手动备份失败：无法创建快照目录。\n\n" +
-                    "请确认 Download/Wuwa CFBP 可访问，并重新检测 Root 或 Shizuku 权限。" +
-                    detail(stderr);
+        if (stderr.contains("WUWA_VERIFY_FAILED")) {
+            return "写入后的配置与预设不一致，已撤销本次变更。" + detail(stderr);
         }
-        if (stderr.contains("WUWA_MANUAL_BACKUP_COPY_FAILED")
-                || stderr.contains("WUWA_MANUAL_BACKUP_MARK_FAILED")) {
-            return "手动备份失败：游戏配置没有完整复制，未完成的快照已经清理。\n\n" +
-                    "请确认游戏已至少运行一次，然后重新检测权限后再试。" + detail(stderr);
+        if (stderr.contains("WUWA_FPS_WRITE_FAILED") || stderr.contains("WUWA_FPS_VERIFY_FAILED")) {
+            return "无法写入或校验游戏帧率上限，请重新检测 Root / Shizuku 权限后重试。";
         }
-        if (stderr.contains("WUWA_VERIFY_FAILED_ENGINE")) {
-            return "Engine.ini 覆盖后校验不一致，操作已中止。请确认游戏已完全退出，并重新检测 Root/Shizuku 权限。" +
-                    detail(stderr);
+        if (stderr.contains("WUWA_CLIENT_MISSING")) {
+            return "未找到游戏启动目录。请先从桌面打开一次游戏，再回到画质助手重试。";
         }
-        if (stderr.contains("WUWA_VERIFY_FAILED_DEVICE")) {
-            return "DeviceProfiles.ini 覆盖后校验不一致，操作已中止。请确认游戏已完全退出，并重新检测 Root/Shizuku 权限。" +
-                    detail(stderr);
+        if (stderr.contains("WUWA_LAUNCH_UNSAFE_PATH")) {
+            return "目标配置文件的类型异常，已停止操作。" + detail(stderr);
         }
-        if (stderr.contains("WUWA_REPLACE_FAILED")) {
-            return "预设文件覆盖失败，原始备份仍然保留" + detail(stderr);
+        if (stderr.contains("WUWA_LAUNCH_WRITE_FAILED")
+                || stderr.contains("WUWA_REPLACE_FAILED")) {
+            return "无法写入配置文件。请重新检测权限后重试。" + detail(stderr);
         }
-        if (stderr.contains("WUWA_RESTORE_COPY_FAILED")) {
-            return "恢复备份时复制失败" + detail(stderr);
+        if (stderr.contains("WUWA_LAUNCH_VERIFY_FAILED")) {
+            return "文件未注入，游戏启动失败。请完全退出游戏后重试。";
         }
-        if (stderr.contains("WUWA_DELETE_FAILED") || stderr.contains("WUWA_UNSAFE_DELETE")) {
-            return "删除备份失败" + detail(stderr);
+        if (stderr.contains("WUWA_LAUNCH_READ_ONLY_FAILED")) {
+            return "文件未成功注入，游戏启动可能失败。请重新检测权限后重试。";
         }
-        if (stderr.contains("WUWA_UNSAFE_COPY_PATH")
-                || stderr.contains("WUWA_UNSAFE_SOURCE_LINK")) {
-            return "为保护手机存储，已拒绝执行本次复制：备份路径与游戏目录存在嵌套，或源目录包含符号链接。\n\n" +
-                    "请将备份位置改到 Download、Documents 等普通共享文件夹后重试。" + detail(stderr);
+        if (stderr.contains("WUWA_RESTORE_COMMAND_LINE_DELETE_FAILED")) {
+            return "未能清理旧的启动文件，请重新检测 Root / Shizuku 权限后重试。";
         }
-        if (stderr.contains("WUWA_SOURCE_TOO_LARGE")) {
-            return "检测到配置目录体积异常（超过 256 MB），已为保护手机存储终止操作。\n\n" +
-                    "正常的游戏配置目录不应达到这一大小。请检查备份位置、Root 挂载模块和游戏目录是否被重定向。" +
-                    detail(stderr);
+        if (stderr.contains("WUWA_HOOK_DIR_FAILED") || stderr.contains("WUWA_HOOK_WRITE_FAILED")) {
+            return "无法写入画质增强开关，请重新检测 Root / Shizuku 权限后重试。";
+        }
+        if (stderr.contains("WUWA_HOOK_VERIFY_FAILED")) {
+            return "画质增强开关写入后校验失败，请重试。";
+        }
+        if (stderr.contains("WUWA_LSP_DB_MISSING") || stderr.contains("WUWA_LSP_DB_COPY_FAILED")) {
+            return "无法读取 LSPosed 配置，请在 LSPosed 中确认本模块已启用并勾选《鸣潮》作用域。";
         }
         String lowerError = stderr.toLowerCase(Locale.ROOT);
         if (lowerError.contains("transport endpoint is not connected")) {
             return "系统共享存储连接已中断，当前无法访问游戏配置目录。\n\n" +
                     "请依次尝试：\n" +
                     "1. 打开 Shizuku，确认服务仍在运行；\n" +
-                    "2. 回到本 App，在“设置”中点击“重新连接 Shizuku”；\n" +
+                    "2. 回到本 App 点击状态卡重新检测；\n" +
                     "3. 若仍失败，请重启 Shizuku 或手机后重试。\n\n" +
-                    "本次操作没有完成，请不要将其视为恢复成功。" + detail(stderr);
+                    "本次操作没有完成，请不要将其视为成功。" + detail(stderr);
         }
         if (lowerError.contains("permission denied")) {
             return "权限不足，请检查Shizuku/Root状态" + detail(stderr);
@@ -1407,20 +930,18 @@ public final class ConfigRepository {
         }
     }
 
-    private void copyAssetAtomically(String assetPath, File destination) throws IOException {
+    private void copyEncryptedAssetAtomically(String assetPath, File destination)
+            throws IOException {
         File temporary = new File(destination.getParentFile(), destination.getName() + ".tmp");
         if (temporary.exists() && !temporary.delete()) {
             throw new IOException("无法清理临时预设文件");
         }
-        try (InputStream input = appContext.getAssets().open(assetPath);
-             OutputStream output = new FileOutputStream(temporary, false)) {
-            byte[] buffer = new byte[8192];
-            while (true) {
-                int count = input.read(buffer);
-                if (count < 0) break;
-                if (count > 0) output.write(buffer, 0, count);
-            }
+        byte[] plaintext = EncryptedConfigAssets.read(appContext, assetPath);
+        try (OutputStream output = new FileOutputStream(temporary, false)) {
+            output.write(plaintext);
             output.flush();
+        } finally {
+            Arrays.fill(plaintext, (byte) 0);
         }
         if (!temporary.isFile()) {
             temporary.delete();
@@ -1437,12 +958,12 @@ public final class ConfigRepository {
     }
 
     private void invalidateWorkingPresets() {
-        for (QualityPreset preset : QualityPreset.values()) {
+        for (QualityPreset preset : QualityPreset.availableValues()) {
             File directory = getPresetDirectory(preset);
-            new File(directory, ENGINE_FILE).delete();
-            new File(directory, DEVICE_PROFILE_FILE).delete();
-            new File(directory, ENGINE_FILE + ".tmp").delete();
-            new File(directory, DEVICE_PROFILE_FILE + ".tmp").delete();
+            for (String fileName : ALL_PRESET_FILES) {
+                new File(directory, fileName).delete();
+                new File(directory, fileName + ".tmp").delete();
+            }
             new File(directory, LEGACY_DEVICE_PROFILE_FILE).delete();
             new File(directory, LEGACY_DEVICE_PROFILE_FILE + ".tmp").delete();
         }
@@ -1470,149 +991,20 @@ public final class ConfigRepository {
         }
     }
 
-    private String[] nonNullAssets(String directory) throws IOException {
-        String[] assets = appContext.getAssets().list(directory);
-        return assets == null ? new String[0] : assets;
-    }
-
     private boolean allPresetsReady() {
-        for (QualityPreset preset : QualityPreset.values()) {
+        for (QualityPreset preset : QualityPreset.availableValues()) {
             if (!presetsReady(preset)) return false;
         }
         return true;
     }
 
+    /** Working copy of one decrypted preset file, for flows that need to reuse its content. */
+    public File getWorkingPresetFile(QualityPreset preset, String fileName) {
+        return new File(getPresetDirectory(preset), fileName);
+    }
+
     private File getPresetDirectory(QualityPreset preset) {
         return new File(presetDirectory, preset.getId());
-    }
-
-    private String getBackupDirectory(GameServer server) {
-        return getStorageRoot() + "/Backup/" + server.getPackageName();
-    }
-
-    private String getManualBackupDirectory(GameServer server) {
-        return getStorageRoot() + "/ManualBackup/" + server.getPackageName();
-    }
-
-    private String readManualBackupDisplayName(GameServer server, String snapshotName)
-            throws OperationException {
-        String nameFile = getManualBackupDirectory(server) + "/" + snapshotName +
-                "/" + DISPLAY_NAME_FILE;
-        ShellResult result = execute(
-                "FILE=" + q(nameFile) + "\n" +
-                "[ -f \"$FILE\" ] && head -c 120 \"$FILE\" || true",
-                null,
-                NORMAL_TIMEOUT_SECONDS,
-                "读取备份名称");
-        String value = result.getStdout().replaceAll("[\\r\\n\\u0000-\\u001F]", "").trim();
-        return value.isEmpty() ? null : value;
-    }
-
-    private static String normalizeStorageRoot(String value) {
-        String root = value == null ? DEFAULT_STORAGE_ROOT : value.trim().replace('\\', '/');
-        while (root.endsWith("/") && root.length() > 1) {
-            root = root.substring(0, root.length() - 1);
-        }
-        return root;
-    }
-
-    private static boolean isSafeStorageRoot(String root) {
-        if (root == null) return false;
-        String lower = root.toLowerCase(Locale.ROOT);
-        return root.startsWith("/storage/emulated/0/")
-                && root.length() > "/storage/emulated/0/".length()
-                && !root.contains("..")
-                && !root.contains("//")
-                && !root.contains("/./")
-                && !root.contains("\n")
-                && !root.contains("\r")
-                && !lower.equals("/storage/emulated/0/android")
-                && !lower.startsWith("/storage/emulated/0/android/")
-                && root.length() <= 220;
-    }
-
-    /**
-     * Rejects recursive-copy sources containing symbolic links and any source/destination
-     * overlap. Shared-storage FUSE must only receive ordinary recursive copies: archive mode
-     * attempts chmod/chown/setattr and can crash MediaProvider on some Android 15/16 ROMs.
-     */
-    private static String safeCopyPreflight(String sourceExpression, String destinationExpression) {
-        return "COPY_SOURCE=\"" + sourceExpression + "\"\n" +
-                "COPY_DEST=\"" + destinationExpression + "\"\n" +
-                "case \"$COPY_SOURCE/\" in \"$COPY_DEST/\"*) echo WUWA_UNSAFE_COPY_PATH >&2; exit 62 ;; esac\n" +
-                "case \"$COPY_DEST/\" in \"$COPY_SOURCE/\"*) echo WUWA_UNSAFE_COPY_PATH >&2; exit 62 ;; esac\n" +
-                "if [ -L \"$COPY_SOURCE\" ] || [ -L \"$COPY_DEST\" ]; then echo WUWA_UNSAFE_COPY_PATH >&2; exit 62; fi\n" +
-                "if [ -n \"$(find \"$COPY_SOURCE\" -type l -print 2>/dev/null | head -n 1)\" ]; then echo WUWA_UNSAFE_SOURCE_LINK >&2; exit 62; fi\n" +
-                "if [ -d \"$COPY_DEST\" ] && [ -n \"$(find \"$COPY_DEST\" -type l -print 2>/dev/null | head -n 1)\" ]; then echo WUWA_UNSAFE_SOURCE_LINK >&2; exit 62; fi\n" +
-                "COPY_KB=$(du -sk \"$COPY_SOURCE\" 2>/dev/null | awk 'NR == 1 { print $1 }')\n" +
-                "case \"$COPY_KB\" in ''|*[!0-9]*) echo WUWA_UNSAFE_COPY_PATH >&2; exit 62 ;; esac\n" +
-                "[ \"$COPY_KB\" -le " + MAX_CONFIG_TREE_KB + " ] || { echo WUWA_SOURCE_TOO_LARGE >&2; exit 63; }\n";
-    }
-
-    /**
-     * Copies directory contents without asking Android shared storage to preserve chmod,
-     * ownership, timestamps or xattrs. On affected Android 15/16 builds even a plain recursive
-     * cp can issue FUSE setattr calls and crash MediaProvider. Redirection keeps existing target
-     * file permissions and creates new files using the executing shell's normal umask.
-     */
-    private static String contentOnlyTreeCopy(
-            String sourceExpression,
-            String destinationExpression,
-            boolean excludeBackupMetadata,
-            String failureToken) {
-        String excludeFlag = excludeBackupMetadata ? "1" : "0";
-        return "wuwa_content_copy() {\n" +
-                "  WUWA_COPY_SOURCE=\"$1\"\n" +
-                "  WUWA_COPY_DEST=\"$2\"\n" +
-                "  WUWA_COPY_EXCLUDE=\"$3\"\n" +
-                "  mkdir -p \"$WUWA_COPY_DEST\" || return 1\n" +
-                "  find \"$WUWA_COPY_SOURCE\" -mindepth 1 -type d -print 2>/dev/null |\n" +
-                "  while IFS= read -r WUWA_ITEM; do\n" +
-                "    WUWA_REL=${WUWA_ITEM#\"$WUWA_COPY_SOURCE\"/}\n" +
-                "    mkdir -p \"$WUWA_COPY_DEST/$WUWA_REL\" || exit 1\n" +
-                "  done || return 1\n" +
-                "  find \"$WUWA_COPY_SOURCE\" -mindepth 1 -type f -print 2>/dev/null |\n" +
-                "  while IFS= read -r WUWA_ITEM; do\n" +
-                "    WUWA_REL=${WUWA_ITEM#\"$WUWA_COPY_SOURCE\"/}\n" +
-                "    if [ \"$WUWA_COPY_EXCLUDE\" = 1 ]; then\n" +
-                "      case \"$WUWA_REL\" in\n" +
-                "        " + BACKUP_MARKER + "|" + DISPLAY_NAME_FILE + "|" +
-                AUTOMATIC_BACKUP_MARKER + ") continue ;;\n" +
-                "      esac\n" +
-                "    fi\n" +
-                "    WUWA_OUTPUT=\"$WUWA_COPY_DEST/$WUWA_REL\"\n" +
-                "    mkdir -p \"${WUWA_OUTPUT%/*}\" || exit 1\n" +
-                "    cat \"$WUWA_ITEM\" > \"$WUWA_OUTPUT\" || exit 1\n" +
-                "  done || return 1\n" +
-                "}\n" +
-                "wuwa_content_copy \"" + sourceExpression + "\" \"" +
-                destinationExpression + "\" " + excludeFlag + " || { echo " +
-                failureToken + " >&2; exit 71; }\n";
-    }
-
-    private static String legacyBackupMigrationScript() {
-        return "if [ ! -f \"$BACKUP/" + BACKUP_MARKER + "\" ] " +
-                "&& [ -f \"$LEGACY/" + BACKUP_MARKER + "\" ]; then\n" +
-                "  [ ! -e \"$BACKUP\" ] && [ ! -L \"$BACKUP\" ] || { " +
-                "echo WUWA_INCOMPLETE_BACKUP >&2; exit 49; }\n" +
-                "  mkdir -p \"${BACKUP%/*}\" || { " +
-                "echo WUWA_BACKUP_MIGRATION_FAILED >&2; exit 49; }\n" +
-                "  MIGRATION_TEMP=\"${BACKUP}.migration_tmp_$$\"\n" +
-                "  [ ! -e \"$MIGRATION_TEMP\" ] || { echo WUWA_BACKUP_MIGRATION_FAILED >&2; exit 49; }\n" +
-                safeCopyPreflight("$LEGACY", "$MIGRATION_TEMP") +
-                "  mkdir \"$MIGRATION_TEMP\" || { echo WUWA_BACKUP_MIGRATION_FAILED >&2; exit 49; }\n" +
-                contentOnlyTreeCopy("$LEGACY", "$MIGRATION_TEMP", false,
-                        "WUWA_BACKUP_MIGRATION_FAILED") +
-                "  [ -f \"$MIGRATION_TEMP/" + BACKUP_MARKER + "\" ] || { " +
-                "rm -rf -- \"$MIGRATION_TEMP\"; " +
-                "echo WUWA_BACKUP_MIGRATION_FAILED >&2; exit 49; }\n" +
-                "  mv \"$MIGRATION_TEMP\" \"$BACKUP\" || { rm -rf -- \"$MIGRATION_TEMP\"; " +
-                "echo WUWA_BACKUP_MIGRATION_FAILED >&2; exit 49; }\n" +
-                "fi\n";
-    }
-
-    private static boolean isSafeSnapshotName(String name) {
-        return name != null && name.matches("[0-9]{8}_[0-9]{6}_[0-9]{3}");
     }
 
     private static String q(String value) {

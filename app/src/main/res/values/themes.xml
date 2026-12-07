@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.WuWaConfigManager" parent="Theme.Material3.DayNight.NoActionBar">
+    <!-- ============ 基础主题：极光（默认皮肤） ============ -->
+    <style name="Theme.WuWaConfigManager" parent="Theme.Material3.Light.NoActionBar">
         <item name="colorPrimary">@color/wuwa_primary</item>
         <item name="colorOnPrimary">@color/wuwa_on_primary</item>
         <item name="colorPrimaryContainer">@color/wuwa_primary_container</item>
@@ -9,14 +10,17 @@
         <item name="colorOnSecondary">@color/wuwa_on_secondary</item>
         <item name="colorSecondaryContainer">@color/wuwa_secondary_container</item>
         <item name="colorOnSecondaryContainer">@color/wuwa_on_secondary_container</item>
-        <item name="colorTertiary">@color/wuwa_success</item>
-        <item name="colorOnTertiary">@color/wuwa_on_primary</item>
-        <item name="colorTertiaryContainer">@color/wuwa_success_container</item>
-        <item name="colorOnTertiaryContainer">@color/wuwa_on_success_container</item>
+        <item name="colorTertiary">@color/wuwa_tertiary</item>
+        <item name="colorOnTertiary">@color/wuwa_on_tertiary</item>
+        <item name="colorTertiaryContainer">@color/wuwa_tertiary_container</item>
+        <item name="colorOnTertiaryContainer">@color/wuwa_on_tertiary_container</item>
         <item name="colorSurface">@color/wuwa_surface</item>
         <item name="colorSurfaceVariant">@color/wuwa_surface_container_high</item>
+        <item name="colorSurfaceContainerLowest">@color/wuwa_surface_container_low</item>
+        <item name="colorSurfaceContainerLow">@color/wuwa_surface_container</item>
         <item name="colorSurfaceContainer">@color/wuwa_surface_container</item>
         <item name="colorSurfaceContainerHigh">@color/wuwa_surface_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/wuwa_surface_container_high</item>
         <item name="colorOnSurface">@color/wuwa_on_surface</item>
         <item name="colorOnSurfaceVariant">@color/wuwa_on_surface_variant</item>
         <item name="colorOutline">@color/wuwa_outline</item>
@@ -25,13 +29,96 @@
         <item name="colorErrorContainer">@color/wuwa_error_container</item>
         <item name="colorOnErrorContainer">@color/wuwa_on_error_container</item>
         <item name="android:colorBackground">@color/wuwa_background</item>
-        <item name="android:windowBackground">@color/wuwa_background</item>
+        <item name="android:windowBackground">@drawable/bg_screen</item>
         <item name="android:fontFamily">sans-serif</item>
-        <item name="android:statusBarColor">?attr/colorSurface</item>
-        <item name="android:navigationBarColor">?attr/colorSurface</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowActionModeOverlay">true</item>
+        <item name="elevationOverlayEnabled">false</item>
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.WuWa.MaterialAlertDialog</item>
-        <item name="dynamicColorThemeOverlay">@style/ThemeOverlay.Material3.DynamicColors.DayNight</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.WuWa.BottomSheetDialog</item>
+
+        <!-- 极光皮肤槽位 -->
+        <item name="wuwaScreenBg">@drawable/bg_screen</item>
+        <item name="wuwaCardBg">@drawable/bg_glass_card</item>
+        <item name="wuwaCardBgRipple">@drawable/bg_glass_card_ripple</item>
+        <item name="wuwaSchemeBg">@drawable/bg_scheme_card</item>
+        <item name="wuwaPrimaryButtonBg">@drawable/bg_aurora_primary</item>
+        <item name="wuwaNavBg">@drawable/bg_nav</item>
+        <item name="wuwaGradientTitle">true</item>
+
+        <!-- 默认强调色（紫） -->
+        <item name="wuwaButtonGradientStart">@color/wuwa_btn_gradient_start</item>
+        <item name="wuwaButtonGradientEnd">@color/wuwa_btn_gradient_end</item>
+        <item name="wuwaCardEdgeStart">#6B6C4CE0</item>
+        <item name="wuwaCardEdgeEnd">#42D1479F</item>
+    </style>
+
+    <!-- ============ 皮肤：MD3 ============ -->
+    <style name="ThemeOverlay.WuWa.Skin.Md3" parent="">
+        <item name="wuwaScreenBg">@drawable/bg_md3_screen</item>
+        <item name="wuwaCardBg">@drawable/bg_md3_card</item>
+        <item name="wuwaCardBgRipple">@drawable/bg_md3_card_ripple</item>
+        <item name="wuwaSchemeBg">@drawable/bg_md3_scheme</item>
+        <item name="wuwaPrimaryButtonBg">@drawable/bg_md3_primary</item>
+        <item name="wuwaNavBg">@drawable/bg_md3_nav</item>
+        <item name="wuwaGradientTitle">false</item>
+        <item name="colorSurface">@color/md3_card</item>
+        <item name="colorSurfaceContainer">@color/md3_surface</item>
+        <item name="colorSurfaceContainerHigh">@color/md3_surface</item>
+        <item name="colorOutlineVariant">@color/md3_hairline</item>
+    </style>
+
+    <!-- ============ 强调色：蓝 / 绿 / 橙 ============ -->
+    <style name="ThemeOverlay.WuWa.Accent.Blue" parent="">
+        <item name="colorPrimary">#2E7BE0</item>
+        <item name="colorPrimaryContainer">#DCE8FF</item>
+        <item name="colorOnPrimaryContainer">#12335F</item>
+        <item name="colorSecondary">#0E9384</item>
+        <item name="colorTertiary">#6D3FD8</item>
+        <item name="colorTertiaryContainer">#E7DCFF</item>
+        <item name="wuwaButtonGradientStart">#2E7BE0</item>
+        <item name="wuwaButtonGradientEnd">#6D3FD8</item>
+        <item name="wuwaCardEdgeStart">#6B2E7BE0</item>
+        <item name="wuwaCardEdgeEnd">#426D3FD8</item>
+    </style>
+
+    <style name="ThemeOverlay.WuWa.Accent.Green" parent="">
+        <item name="colorPrimary">#0E9E74</item>
+        <item name="colorPrimaryContainer">#D6F2E7</item>
+        <item name="colorOnPrimaryContainer">#06382A</item>
+        <item name="colorSecondary">#1E86C9</item>
+        <item name="colorTertiary">#6E9B18</item>
+        <item name="colorTertiaryContainer">#ECF4D3</item>
+        <item name="wuwaButtonGradientStart">#0E9E74</item>
+        <item name="wuwaButtonGradientEnd">#6E9B18</item>
+        <item name="wuwaCardEdgeStart">#6B0E9E74</item>
+        <item name="wuwaCardEdgeEnd">#426E9B18</item>
+    </style>
+
+    <style name="ThemeOverlay.WuWa.Accent.Orange" parent="">
+        <item name="colorPrimary">#D96A1E</item>
+        <item name="colorPrimaryContainer">#FFE3CC</item>
+        <item name="colorOnPrimaryContainer">#4A2106</item>
+        <item name="colorSecondary">#C2437A</item>
+        <item name="colorTertiary">#7B5BE0</item>
+        <item name="colorTertiaryContainer">#E7DEFF</item>
+        <item name="wuwaButtonGradientStart">#D96A1E</item>
+        <item name="wuwaButtonGradientEnd">#7B5BE0</item>
+        <item name="wuwaCardEdgeStart">#6BD96A1E</item>
+        <item name="wuwaCardEdgeEnd">#427B5BE0</item>
+    </style>
+
+    <!-- ============ 对话框 / 底部弹层 ============ -->
+    <style name="ThemeOverlay.WuWa.BottomSheetDialog"
+        parent="ThemeOverlay.Material3.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.WuWa.BottomSheet</item>
+    </style>
+
+    <style name="Widget.WuWa.BottomSheet" parent="Widget.Material3.BottomSheet.Modal">
+        <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Sheet</item>
+        <item name="backgroundTint">?attr/colorSurface</item>
     </style>
 
     <style name="ThemeOverlay.WuWa.MaterialAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
@@ -39,8 +126,8 @@
         <item name="buttonBarPositiveButtonStyle">@style/Widget.WuWa.DialogButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/Widget.WuWa.DialogButton</item>
         <item name="buttonBarNeutralButtonStyle">@style/Widget.WuWa.DialogButton</item>
-        <item name="android:windowMinWidthMajor">88%</item>
-        <item name="android:windowMinWidthMinor">88%</item>
+        <item name="android:windowMinWidthMajor">90%</item>
+        <item name="android:windowMinWidthMinor">90%</item>
     </style>
 
     <style name="ShapeAppearanceOverlay.WuWa.Dialog" parent="">
@@ -48,89 +135,220 @@
         <item name="cornerSize">28dp</item>
     </style>
 
+    <style name="ShapeAppearance.WuWa.Sheet" parent="ShapeAppearance.Material3.LargeComponent">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">28dp</item>
+        <item name="cornerSizeTopRight">28dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
     <style name="Widget.WuWa.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:minHeight">48dp</item>
+        <item name="android:maxLines">2</item>
         <item name="android:textSize">14sp</item>
         <item name="android:textAllCaps">false</item>
     </style>
 
+    <!-- ============ 形状 ============ -->
     <style name="ShapeAppearance.WuWa.Card" parent="ShapeAppearance.Material3.LargeComponent">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">20dp</item>
+        <item name="cornerSize">26dp</item>
     </style>
 
     <style name="ShapeAppearance.WuWa.CardSmall" parent="ShapeAppearance.Material3.MediumComponent">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">16dp</item>
+        <item name="cornerSize">18dp</item>
     </style>
 
     <style name="ShapeAppearance.WuWa.Button" parent="ShapeAppearance.Material3.LargeComponent">
         <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">16dp</item>
+        <item name="cornerSize">26dp</item>
+    </style>
+
+    <style name="ShapeAppearance.WuWa.Pill" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">100dp</item>
     </style>
 
     <style name="Widget.WuWa.Card" parent="Widget.Material3.CardView.Filled">
-        <item name="cardBackgroundColor">?attr/colorSurface</item>
-        <item name="cardCornerRadius">20dp</item>
-        <item name="cardElevation">1dp</item>
+        <item name="cardBackgroundColor">@color/wuwa_glass</item>
+        <item name="cardCornerRadius">26dp</item>
+        <item name="cardElevation">0dp</item>
         <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Card</item>
+        <item name="strokeColor">@color/wuwa_card_stroke</item>
+        <item name="strokeWidth">1dp</item>
+    </style>
+
+    <style name="Widget.WuWa.PlainCard" parent="Widget.WuWa.Card">
+        <item name="strokeWidth">0dp</item>
     </style>
 
     <style name="Widget.WuWa.StatusCard" parent="Widget.Material3.CardView.Filled">
-        <item name="cardBackgroundColor">?attr/colorSurfaceContainer</item>
-        <item name="cardCornerRadius">16dp</item>
+        <item name="cardBackgroundColor">@color/wuwa_glass</item>
+        <item name="cardCornerRadius">18dp</item>
         <item name="cardElevation">0dp</item>
         <item name="shapeAppearance">@style/ShapeAppearance.WuWa.CardSmall</item>
+        <item name="strokeColor">@color/wuwa_card_stroke</item>
+        <item name="strokeWidth">1dp</item>
     </style>
 
-    <style name="Widget.WuWa.PrimaryButton" parent="Widget.Material3.Button">
-        <item name="android:minHeight">60dp</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Button</item>
-        <item name="iconPadding">10dp</item>
-    </style>
-
-    <style name="Widget.WuWa.SecondaryButton" parent="Widget.Material3.Button.TonalButton">
-        <item name="android:minHeight">56dp</item>
-        <item name="android:paddingLeft">8dp</item>
-        <item name="android:paddingRight">8dp</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Button</item>
-        <item name="iconPadding">6dp</item>
-        <item name="iconSize">18dp</item>
-    </style>
-
-    <style name="Widget.WuWa.PresetSegmentButton" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="android:minWidth">0dp</item>
-        <item name="android:minHeight">48dp</item>
-        <item name="android:maxLines">1</item>
-        <item name="android:paddingLeft">4dp</item>
-        <item name="android:paddingRight">4dp</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:textStyle">bold</item>
-    </style>
-
-    <style name="TextAppearance.WuWa.SectionTitle" parent="TextAppearance.Material3.TitleLarge">
+    <!-- ============ 排版：标题走宋体（serif），正文走黑体 ============ -->
+    <style name="TextAppearance.WuWa.PageTitle" parent="TextAppearance.Material3.HeadlineMedium">
         <item name="android:textColor">?attr/colorOnSurface</item>
-        <item name="android:textSize">22sp</item>
+        <item name="android:textSize">28sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:fontFamily">@font/wuwa_serif</item>
+    </style>
+
+    <style name="TextAppearance.WuWa.SectionTitle" parent="TextAppearance.Material3.LabelMedium">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:letterSpacing">0.08</item>
+        <item name="android:drawableStart">@drawable/bg_section_bar</item>
+        <item name="android:drawablePadding">8dp</item>
+    </style>
+
+    <style name="TextAppearance.WuWa.CardTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <!-- 状态主标题：宋体，作为整页的视觉重心 -->
+    <style name="TextAppearance.WuWa.HeroTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">21sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">@font/wuwa_serif</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <!-- 卡片主标题：宋体，比正文更有书卷气 -->
+    <style name="TextAppearance.WuWa.BlockTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">normal</item>
+        <item name="android:fontFamily">@font/wuwa_serif</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+
+    <style name="TextAppearance.WuWa.HeroCaption" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- 列表行：左侧标签与右侧数值 -->
+    <style name="TextAppearance.WuWa.RowLabel" parent="TextAppearance.Material3.BodyLarge">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="TextAppearance.WuWa.RowValue" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:gravity">end</item>
+    </style>
+
+    <style name="TextAppearance.WuWa.RowCaption" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">?attr/colorOnSurfaceVariant</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="TextAppearance.WuWa.CapsuleLabel" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textColor">@color/sel_capsule_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:gravity">center</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="TextAppearance.WuWa.MetricValue" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="android:textColor">?attr/colorOnSurface</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="TextAppearance.WuWa.BottomNavigation" parent="TextAppearance.Material3.LabelMedium">
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textSize">11sp</item>
+        <item name="android:textSize">10sp</item>
+        <item name="android:letterSpacing">0.02</item>
         <item name="android:maxLines">1</item>
     </style>
 
-    <style name="TextAppearance.WuWa.FirstRunItem" parent="TextAppearance.Material3.BodyMedium">
-        <item name="android:layout_width">match_parent</item>
-        <item name="android:layout_height">wrap_content</item>
-        <item name="android:layout_marginTop">12dp</item>
-        <item name="android:lineSpacingExtra">3dp</item>
-        <item name="android:textColor">?attr/colorOnSurface</item>
-        <item name="android:textSize">13sp</item>
+    <!-- ============ 控件 ============ -->
+    <style name="Widget.WuWa.PrimaryButton" parent="Widget.Material3.Button">
+        <item name="android:minHeight">52dp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.02</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="backgroundTint">@null</item>
+        <item name="android:background">?attr/wuwaPrimaryButtonBg</item>
+        <item name="android:textColor">@color/sel_primary_button_text</item>
+        <item name="iconTint">@color/sel_primary_button_text</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Button</item>
+        <item name="iconPadding">10dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="Widget.WuWa.SecondaryButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="android:minHeight">50dp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="backgroundTint">@color/wuwa_glass_strong</item>
+        <item name="strokeColor">@color/wuwa_button_stroke</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="iconTint">?attr/colorPrimary</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Button</item>
+        <item name="iconPadding">8dp</item>
+        <item name="iconSize">18dp</item>
+    </style>
+
+    <style name="Widget.WuWa.Capsule" parent="Widget.Material3.Button.TextButton">
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">42dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+        <item name="android:textAppearance">@style/TextAppearance.WuWa.CapsuleLabel</item>
+        <item name="android:textColor">@color/sel_capsule_text</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:background">@drawable/bg_capsule</item>
+        <item name="backgroundTint">@null</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Pill</item>
+        <item name="rippleColor">@null</item>
+    </style>
+
+    <style name="Widget.WuWa.NavIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:width">48dp</item>
+        <item name="android:height">28dp</item>
+        <item name="android:color">@color/wuwa_nav_indicator</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.WuWa.Pill</item>
     </style>
 </resources>

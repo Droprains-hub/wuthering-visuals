@@ -10,12 +10,9 @@ public enum GameServer {
 
     public static final String CONFIG_SUFFIX =
             "/files/UE4Game/Client/Client/Saved/Config/Android";
-    public static final String BACKUP_ROOT =
-            "/storage/emulated/0/Download/Wuwa CFBP/Backup";
-    public static final String MANUAL_BACKUP_ROOT =
-            "/storage/emulated/0/Download/Wuwa CFBP/ManualBackup";
-    private static final String LEGACY_BACKUP_ROOT =
-            "/storage/emulated/0/Download/鸣潮画质助手/Backup";
+    public static final String CLIENT_SUFFIX =
+            "/files/UE4Game/Client";
+    public static final String FILES_SUFFIX = "/files";
 
     private final String displayName;
     private final String packageName;
@@ -37,16 +34,13 @@ public enum GameServer {
         return "/storage/emulated/0/Android/data/" + packageName + CONFIG_SUFFIX;
     }
 
-    public String getBackupDirectory() {
-        return BACKUP_ROOT + "/" + packageName;
+    public String getClientDirectory() {
+        return "/storage/emulated/0/Android/data/" + packageName + CLIENT_SUFFIX;
     }
 
-    public String getManualBackupDirectory() {
-        return MANUAL_BACKUP_ROOT + "/" + packageName;
-    }
-
-    public String getLegacyBackupDirectory() {
-        return LEGACY_BACKUP_ROOT + "/" + packageName;
+    /** The game's external files directory, shared with the LSPosed payload. */
+    public String getFilesDirectory() {
+        return "/storage/emulated/0/Android/data/" + packageName + FILES_SUFFIX;
     }
 
     public String getTargetLabel() {

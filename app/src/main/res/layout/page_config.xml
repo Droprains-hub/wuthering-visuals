@@ -1,10 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<ScrollView
+    android:id="@+id/config_scroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:clipToPadding="false"
     android:fillViewport="true"
+    android:paddingBottom="@dimen/config_scroll_bottom_padding"
     android:overScrollMode="never">
 
     <LinearLayout
@@ -16,51 +22,538 @@
         android:paddingEnd="@dimen/page_horizontal_padding"
         android:paddingBottom="@dimen/page_bottom_padding">
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/config_page_title" android:textColor="?attr/colorOnSurface" android:textSize="30sp" android:textStyle="bold" />
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/config_target_card"
-            style="@style/Widget.WuWa.Card"
+        <com.wuwa.config.manager.ui.AuroraTitleView
+            style="@style/TextAppearance.WuWa.PageTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:clickable="true"
-            android:focusable="true"
-        app:cardBackgroundColor="?attr/colorSurface">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:padding="14dp">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
-                    <TextView android:id="@+id/config_target_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/current_target_none" android:textColor="?attr/colorOnSurface" android:textSize="17sp" android:textStyle="bold" />
-                    <TextView android:id="@+id/config_target_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" />
+            android:includeFontPadding="false"
+            android:text="@string/config_page_title" />
+
+
+        <com.wuwa.config.manager.ui.AdaptiveColumnsLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            app:splitMinWidth="780dp"
+            app:primaryColumnWidth="336dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- 区服卡：游戏图标 + 区服名 + 包名 + 状态 -->
+                <LinearLayout
+                    android:id="@+id/config_target_card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:background="?attr/wuwaCardBgRipple"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center_vertical"
+                    android:minHeight="78dp"
+                    android:orientation="horizontal"
+                    android:paddingStart="16dp"
+                    android:paddingTop="14dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="14dp">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:id="@+id/config_target_avatar"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        app:cardCornerRadius="14dp"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/wuwa_card_stroke"
+                        app:strokeWidth="1dp">
+
+                        <ImageView
+                            android:id="@+id/config_target_icon"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:background="@drawable/bg_avatar_neutral"
+                            android:contentDescription="@null"
+                            android:padding="11dp"
+                            android:scaleType="fitCenter"
+                            android:src="@drawable/ic_game"
+                            app:tint="#FFFFFF" />
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/config_target_name"
+                            style="@style/TextAppearance.WuWa.BlockTitle"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:text="@string/current_target_none" />
+
+                        <TextView
+                            android:id="@+id/config_target_package"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:ellipsize="middle"
+                            android:fontFamily="monospace"
+                            android:maxLines="1"
+                            android:text="@string/current_target_none_detail"
+                            android:textColor="?attr/colorOnSurfaceVariant"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/config_target_status"
+                        android:layout_width="wrap_content"
+                        android:layout_height="24dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_status_pill"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/server_not_installed"
+                        android:textColor="?attr/colorOnSurfaceVariant"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginStart="6dp"
+                        android:contentDescription="@string/select_server"
+                        android:src="@drawable/ic_chevron_right"
+                        app:tint="?attr/colorOnSurfaceVariant" />
                 </LinearLayout>
-                <ImageView android:layout_width="22dp" android:layout_height="22dp" android:src="@drawable/ic_chevron_right" app:tint="?attr/colorOnSurfaceVariant" android:contentDescription="@string/select_server" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
-        <TextView style="@style/TextAppearance.WuWa.SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="26dp" android:text="@string/quality_preset_section" />
+                <!-- 方案切换：只有文字 -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
 
-        <com.google.android.material.card.MaterialCardView style="@style/Widget.WuWa.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="18dp">
-                <TextView android:id="@+id/preset_card_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/replace_card_title" android:textColor="?attr/colorOnSurface" android:textSize="18sp" android:textStyle="bold" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="7dp" android:text="@string/replace_card_description" android:textColor="?attr/colorOnSurfaceVariant" android:textSize="12sp" />
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="@string/preset_level_label" android:textColor="?attr/colorOnSurface" android:textSize="14sp" android:textStyle="bold" />
-                <com.google.android.material.button.MaterialButtonToggleGroup android:id="@+id/preset_toggle_group" android:layout_width="match_parent" android:layout_height="48dp" android:layout_marginTop="10dp" app:selectionRequired="true" app:singleSelection="true">
-                    <com.google.android.material.button.MaterialButton android:id="@+id/preset_low_button" style="@style/Widget.WuWa.PresetSegmentButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="@string/preset_low" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/preset_medium_button" style="@style/Widget.WuWa.PresetSegmentButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="@string/preset_medium" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/preset_high_button" style="@style/Widget.WuWa.PresetSegmentButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="@string/preset_high" />
-                    <com.google.android.material.button.MaterialButton android:id="@+id/preset_extreme_button" style="@style/Widget.WuWa.PresetSegmentButton" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="@string/preset_extreme" />
-                </com.google.android.material.button.MaterialButtonToggleGroup>
-                <TextView android:id="@+id/preset_selection_detail" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/replace_button" style="@style/Widget.WuWa.PrimaryButton" android:layout_width="match_parent" android:layout_height="60dp" android:layout_marginTop="18dp" android:text="@string/replace_quality" app:icon="@drawable/ic_bolt" app:iconGravity="textStart" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+                    <LinearLayout
+                        android:id="@+id/scheme_free_card"
+                        android:layout_width="0dp"
+                        android:layout_height="56dp"
+                        android:layout_weight="1"
+                        android:background="?attr/wuwaSchemeBg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
 
-        <TextView style="@style/TextAppearance.WuWa.SectionTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="26dp" android:text="@string/resolution_experiment_title" />
-        <com.google.android.material.card.MaterialCardView style="@style/Widget.WuWa.Card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" app:cardBackgroundColor="?attr/colorSurface">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="18dp">
-                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/resolution_sensor_description" android:textColor="?attr/colorOnSurfaceVariant" android:textSize="12sp" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/portrait_launch_button" style="@style/Widget.Material3.Button.TonalButton" android:layout_width="match_parent" android:layout_height="54dp" android:layout_marginTop="16dp" android:text="@string/portrait_launch_game" />
-                <com.google.android.material.button.MaterialButton android:id="@+id/restore_rotation_button" style="@style/Widget.Material3.Button.TextButton" android:layout_width="match_parent" android:layout_height="50dp" android:layout_marginTop="4dp" android:text="@string/restore_auto_rotation" />
-                <TextView android:id="@+id/rotation_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="@string/rotation_status_idle" android:textColor="?attr/colorOnSurfaceVariant" android:textSize="11sp" />
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/scheme_free_root_title"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/scheme_root_card"
+                        android:layout_width="0dp"
+                        android:layout_height="56dp"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:background="?attr/wuwaSchemeBg"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-medium"
+                            android:text="@string/scheme_root_title"
+                            android:textColor="?attr/colorOnSurface"
+                            android:textSize="15sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/scheme_root_controls"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/root_lsp_banner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="@drawable/bg_warning_card"
+                        android:lineSpacingExtra="2dp"
+                        android:paddingStart="14dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="14dp"
+                        android:paddingBottom="10dp"
+                        android:text="@string/lsp_banner_not_injected"
+                        android:textColor="?attr/colorError"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="?attr/wuwaCardBg"
+                        android:orientation="vertical"
+                        android:paddingStart="18dp"
+                        android:paddingTop="14dp"
+                        android:paddingEnd="18dp"
+                        android:paddingBottom="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/force_quality_card_title"
+                                style="@style/TextAppearance.WuWa.CardTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/hook_force_quality_title" />
+
+                            <com.wuwa.config.manager.ui.NeonSwitchView
+                                android:id="@+id/force_quality_switch"
+                                android:layout_width="54dp"
+                                android:layout_height="30dp"
+                                android:layout_marginStart="12dp"
+                                android:contentDescription="@string/hook_force_quality_switch" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:lineSpacingExtra="2dp"
+                            android:text="@string/hook_force_quality_risk"
+                            android:textColor="?attr/colorError"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <!-- 免 Root 方案：画质预设 -->
+                <LinearLayout
+                    android:id="@+id/scheme_free_section"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:background="?attr/wuwaCardBg"
+                    android:orientation="vertical"
+                    android:padding="18dp">
+
+                    <TextView
+                        android:id="@+id/preset_card_title"
+                        style="@style/TextAppearance.WuWa.BlockTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:includeFontPadding="false"
+                        android:text="@string/preset_version_title" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:text="@string/preset_level_label"
+                        android:textColor="?attr/colorOnSurface"
+                        android:textSize="13sp" />
+
+                    <com.wuwa.config.manager.ui.CapsuleChoiceGroup
+                        android:id="@+id/preset_toggle_group"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_low_button"
+                            style="@style/Widget.WuWa.Capsule"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_weight="1"
+                            android:checkable="true"
+                            android:text="@string/preset_low" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_medium_button"
+                            style="@style/Widget.WuWa.Capsule"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:checkable="true"
+                            android:text="@string/preset_medium" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/preset_high_button"
+                            style="@style/Widget.WuWa.Capsule"
+                            android:layout_width="0dp"
+                            android:layout_height="42dp"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:checkable="true"
+                            android:text="@string/preset_high" />
+                    </com.wuwa.config.manager.ui.CapsuleChoiceGroup>
+
+                    <TextView
+                        android:id="@+id/preset_selection_detail"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/preset_free_root_limitation"
+                        android:textColor="?attr/colorError"
+                        android:textSize="12sp" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/replace_button"
+                            style="@style/Widget.WuWa.PrimaryButton"
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_weight="1"
+                            android:text="@string/replace_quality" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/launch_game_button"
+                            style="@style/Widget.WuWa.SecondaryButton"
+                            android:layout_width="0dp"
+                            android:layout_height="52dp"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:text="@string/launch_game_button" />
+                    </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/clear_modifications_entry"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="16dp"
+                            android:gravity="center"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
+                            android:text="@string/clear_modifications"
+                            android:textColor="?attr/colorError"
+                            android:textSize="13sp"
+                            android:background="?attr/selectableItemBackground" />
+                </LinearLayout>
+
+                <!-- Root 方案：LSPosed 强制画质 -->
+                <LinearLayout
+                    android:id="@+id/scheme_root_section"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/apply_changes_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:background="?attr/wuwaCardBg"
+                        android:orientation="horizontal"
+                        android:padding="10dp"
+                        android:visibility="gone">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/apply_changes_discard"
+                            style="@style/Widget.WuWa.SecondaryButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_weight="1"
+                            android:visibility="gone"
+                            android:text="@string/apply_changes_discard" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/apply_changes_button"
+                            style="@style/Widget.WuWa.PrimaryButton"
+                            android:layout_width="0dp"
+                            android:layout_height="48dp"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="2"
+                            android:text="@string/apply_changes" />
+                    </LinearLayout>
+
+                    <TextView
+                        style="@style/TextAppearance.WuWa.SectionTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/config_performance_heading_spacing"
+                        android:text="@string/param_group_performance" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:background="?attr/wuwaCardBg"
+                        android:orientation="vertical"
+                        android:paddingStart="18dp"
+                        android:paddingTop="10dp"
+                        android:paddingEnd="18dp"
+                        android:paddingBottom="14dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/TextAppearance.WuWa.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/hook_native_120_switch" />
+
+                            <com.wuwa.config.manager.ui.NeonSwitchView
+                                android:id="@+id/force_quality_120_switch"
+                                android:layout_width="54dp"
+                                android:layout_height="30dp"
+                                android:layout_marginStart="12dp"
+                                android:contentDescription="@string/hook_native_120_switch" />
+                        </LinearLayout>
+
+                        <com.wuwa.config.manager.ui.CapsuleChoiceGroup
+                            android:id="@+id/force_quality_fps_group"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:visibility="gone">
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/force_quality_fps_90"
+                                style="@style/Widget.WuWa.Capsule"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_weight="1"
+                                android:checkable="true"
+                                android:paddingStart="6dp"
+                                android:paddingEnd="6dp"
+                                android:text="@string/fps_option_90"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/force_quality_fps_120"
+                                style="@style/Widget.WuWa.Capsule"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:checkable="true"
+                                android:paddingStart="6dp"
+                                android:paddingEnd="6dp"
+                                android:text="@string/fps_option_120"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/force_quality_fps_144"
+                                style="@style/Widget.WuWa.Capsule"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:checkable="true"
+                                android:paddingStart="6dp"
+                                android:paddingEnd="6dp"
+                                android:text="@string/fps_option_144"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/force_quality_fps_165"
+                                style="@style/Widget.WuWa.Capsule"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:checkable="true"
+                                android:paddingStart="6dp"
+                                android:paddingEnd="6dp"
+                                android:text="@string/fps_option_165"
+                                android:textSize="12sp" />
+
+                            <com.google.android.material.button.MaterialButton
+                                android:id="@+id/force_quality_fps_custom"
+                                style="@style/Widget.WuWa.Capsule"
+                                android:layout_width="0dp"
+                                android:layout_height="40dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:checkable="true"
+                                android:paddingStart="6dp"
+                                android:paddingEnd="6dp"
+                                android:text="@string/fps_option_custom"
+                                android:textSize="12sp" />
+                        </com.wuwa.config.manager.ui.CapsuleChoiceGroup>
+
+                        <LinearLayout
+                            android:id="@+id/performance_params_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/root_params_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                </LinearLayout>
+            </LinearLayout>
+        </com.wuwa.config.manager.ui.AdaptiveColumnsLayout>
     </LinearLayout>
 </ScrollView>
+
+    <LinearLayout
+        android:id="@+id/floating_action_bar"
+        style="@style/Widget.WuWa.ConfigActions"
+        android:background="?attr/wuwaCardBg"
+        android:orientation="horizontal"
+        android:padding="10dp">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/confirm_modifications_button"
+            style="@style/Widget.WuWa.PrimaryButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="@string/apply_changes" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/launch_game_button_root"
+            style="@style/Widget.WuWa.SecondaryButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:text="@string/launch_game_button" />
+
+    </LinearLayout>
+
+</FrameLayout>

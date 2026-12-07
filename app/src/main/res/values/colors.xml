@@ -1,27 +1,100 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Plan B: Changli maple white. Warm, but neutral enough for long sessions. -->
-    <color name="wuwa_background">#FFF7F0</color>
+    <!-- Aurora light: near-white violet glass, orchid primary and aurora light pools. -->
+    <color name="wuwa_background">#F7F4FE</color>
+    <color name="wuwa_background_alt">#FDFBFF</color>
+    <color name="wuwa_blob_purple">#2EC4B5FD</color>
+    <color name="wuwa_blob_cyan">#22A5F3FC</color>
+    <color name="wuwa_blob_pink">#2EFBCFE8</color>
+    <color name="wuwa_blob_blue">#1FBFDBFE</color>
+    <color name="wuwa_blob_mint">#1F99F6E4</color>
+    <color name="wuwa_vignette">#129C7BD8</color>
     <color name="wuwa_surface">#FFFFFF</color>
-    <color name="wuwa_surface_container">#FBF0E7</color>
-    <color name="wuwa_surface_container_high">#F7E7DC</color>
-    <color name="wuwa_primary">#C64A32</color>
+    <color name="wuwa_card_fill">#FFFFFF</color>
+    <color name="wuwa_surface_container_low">#FAF8FF</color>
+    <color name="wuwa_surface_container">#F3F0FA</color>
+    <color name="wuwa_surface_container_high">#ECE7F7</color>
+    <color name="wuwa_glass">#E6FFFFFF</color>
+    <color name="wuwa_glass_strong">#F5FFFFFF</color>
+    <color name="wuwa_card_stroke">#E9DFF5</color>
+    <color name="wuwa_tile_bg">#F2FFFFFF</color>
+    <color name="wuwa_tile_stroke">#E6D8F2</color>
+    <color name="wuwa_button_stroke">#DCD3F0</color>
+    <color name="wuwa_segment_stroke">#DCD3F0</color>
+    <color name="wuwa_nav_surface">#F2FFFFFF</color>
+    <color name="wuwa_nav_stroke">#EADFF6</color>
+    <color name="wuwa_nav_indicator">#4D6C4CE0</color>
+    <color name="wuwa_dialog_surface">#FFFFFF</color>
+    <color name="wuwa_status_pill">#14000000</color>
+
+    <!-- Glass cards: a 1dp tri-tone gradient edge over a translucent violet fill. -->
+    <color name="wuwa_glass_top">#FAFFFFFF</color>
+    <color name="wuwa_glass_bottom">#E6FFFFFF</color>
+    <color name="wuwa_card_edge_mid">#26FFFFFF</color>
+    <color name="wuwa_hairline">#EDE8F8</color>
+
+    <!-- Capsule choices and scheme cards. -->
+    <color name="wuwa_capsule_bg">#F5FFFFFF</color>
+    <color name="wuwa_capsule_stroke">#E0D8F2</color>
+    <color name="wuwa_capsule_text">#6C678C</color>
+    <color name="wuwa_scheme_bg">#C2FFFFFF</color>
+    <color name="wuwa_scrim">#F2F7F4FE</color>
+    <color name="wuwa_ripple">#1F6C4CE0</color>
+
+    <!-- MD3 skin: flat surfaces, cool neutrals. -->
+    <color name="md3_background">#FAFBFE</color>
+    <color name="md3_card">#FFFFFF</color>
+    <color name="md3_card_stroke">#E3E8F1</color>
+    <color name="md3_surface">#F1F4F9</color>
+    <color name="md3_hairline">#E7EBF2</color>
+    <color name="md3_nav">#FFFFFF</color>
+
+    <!-- Per-server avatar tiles. -->
+    <color name="wuwa_avatar_official_start">#6C4CE0</color>
+    <color name="wuwa_avatar_official_end">#C2479F</color>
+    <color name="wuwa_avatar_bilibili_start">#D1479F</color>
+    <color name="wuwa_avatar_bilibili_end">#FF8A7A</color>
+    <color name="wuwa_avatar_global_start">#0F9E92</color>
+    <color name="wuwa_avatar_global_end">#5AC8E8</color>
+    <color name="wuwa_avatar_neutral_start">#9C93C4</color>
+    <color name="wuwa_avatar_neutral_end">#C9C2E8</color>
+
+    <color name="wuwa_btn_gradient_start">#6C4CE0</color>
+    <color name="wuwa_btn_gradient_end">#D1479F</color>
+    <color name="wuwa_primary">#6C4CE0</color>
     <color name="wuwa_on_primary">#FFFFFF</color>
-    <color name="wuwa_primary_container">#F6D8CE</color>
-    <color name="wuwa_on_primary_container">#451108</color>
-    <color name="wuwa_secondary">#7F5D48</color>
+    <color name="wuwa_primary_container">#E4DBFF</color>
+    <color name="wuwa_on_primary_container">#2A1B66</color>
+    <color name="wuwa_secondary">#0F9E92</color>
     <color name="wuwa_on_secondary">#FFFFFF</color>
-    <color name="wuwa_secondary_container">#F3E0D2</color>
-    <color name="wuwa_on_secondary_container">#321E13</color>
-    <color name="wuwa_on_surface">#2D241F</color>
-    <color name="wuwa_on_surface_variant">#74655C</color>
-    <color name="wuwa_outline">#9A7F70</color>
-    <color name="wuwa_outline_variant">#E3C9BA</color>
-    <color name="wuwa_error">#C64A4A</color>
-    <color name="wuwa_error_container">#FFDAD6</color>
-    <color name="wuwa_on_error_container">#410002</color>
-    <color name="wuwa_success">#3E8E68</color>
-    <color name="wuwa_warning">#A9680A</color>
-    <color name="wuwa_success_container">#D0EBDD</color>
-    <color name="wuwa_on_success_container">#0B3524</color>
+    <color name="wuwa_secondary_container">#CDEEE9</color>
+    <color name="wuwa_on_secondary_container">#06322C</color>
+    <color name="wuwa_tertiary">#D1479F</color>
+    <color name="wuwa_on_tertiary">#FFFFFF</color>
+    <color name="wuwa_tertiary_container">#FBD9EC</color>
+    <color name="wuwa_on_tertiary_container">#4A1036</color>
+    <color name="wuwa_on_surface">#1A1630</color>
+    <color name="wuwa_on_surface_variant">#6C678C</color>
+    <color name="wuwa_outline">#C9C2E8</color>
+    <color name="wuwa_outline_variant">#E8E2F5</color>
+    <color name="wuwa_error">#C13B57</color>
+    <color name="wuwa_error_glass">#33C13B57</color>
+    <color name="wuwa_warning_strip">#1AC13B57</color>
+    <color name="wuwa_ok_strip">#1A2E9E63</color>
+    <color name="wuwa_ok_strip_edge">#4D2E9E63</color>
+    <color name="wuwa_warning_strip_edge">#4DC13B57</color>
+    <color name="wuwa_error_container">#F9DCE4</color>
+    <color name="wuwa_on_error_container">#4A1020</color>
+    <color name="wuwa_success">#2E9E63</color>
+    <color name="wuwa_warning">#C7861B</color>
+    <color name="wuwa_success_container">#D8F0E3</color>
+    <color name="wuwa_on_success_container">#08331F</color>
+
+    <color name="wuwa_hero_start">#FDFBFF</color>
+    <color name="wuwa_hero_end">#F3EEFF</color>
+    <color name="wuwa_hero_stroke">#E9DFF5</color>
+    <color name="wuwa_hero_text">#1A1630</color>
+    <color name="wuwa_hero_muted">#6C678C</color>
+    <color name="wuwa_hero_icon_bg">#246C4CE0</color>
+    <color name="wuwa_hero_icon_tint">#6C4CE0</color>
 </resources>

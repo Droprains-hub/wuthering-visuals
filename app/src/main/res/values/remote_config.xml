@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Public client endpoints and author channels. Never place management credentials here. -->
-    <string name="remote_notice_endpoint" translatable="false"></string>
-    <!-- Production uses the verified domain only; HTTPS-by-IP is intentionally disabled. -->
-    <string name="remote_notice_fallback_endpoint" translatable="false"></string>
+    <!-- Public source template. Supply production values only in a private build environment. -->
     <string name="official_download_url" translatable="false"></string>
     <string name="support_author_name" translatable="false"></string>
     <string name="support_bilibili_url" translatable="false"></string>

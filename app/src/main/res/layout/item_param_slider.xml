@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 滑块编辑器：轨道、默认刻度与三档标签都由 TierSliderView 自绘，避免排版错位。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="6dp"
+    android:paddingEnd="6dp"
+    android:paddingBottom="6dp">
+
+    <com.wuwa.config.manager.ui.TierSliderView
+        android:id="@+id/param_slider"
+        android:layout_width="match_parent"
+        android:layout_height="56dp" />
+</LinearLayout>

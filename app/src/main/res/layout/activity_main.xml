@@ -1,10 +1,10 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/main_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?android:attr/colorBackground"
+    android:background="?attr/wuwaScreenBg"
     android:orientation="vertical">
 
     <FrameLayout
@@ -23,11 +23,6 @@
             android:visibility="gone" />
 
         <include
-            android:id="@+id/backup_page"
-            layout="@layout/page_backup"
-            android:visibility="gone" />
-
-        <include
             android:id="@+id/settings_page"
             layout="@layout/page_settings"
             android:visibility="gone" />
@@ -42,11 +37,19 @@
         android:id="@+id/bottom_navigation"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minHeight="72dp"
-        android:background="?attr/colorSurfaceContainer"
-        android:elevation="8dp"
-        android:paddingTop="4dp"
-        app:itemIconSize="24dp"
+        android:layout_marginStart="18dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="6dp"
+        android:background="?attr/wuwaNavBg"
+        android:elevation="0dp"
+        android:minHeight="64dp"
+        android:paddingTop="0dp"
+        android:paddingBottom="0dp"
+        app:itemActiveIndicatorStyle="@style/Widget.WuWa.NavIndicator"
+        app:itemIconSize="22dp"
+        app:itemPaddingTop="8dp"
+        app:itemPaddingBottom="8dp"
         app:itemIconTint="@color/bottom_navigation_item"
         app:itemTextAppearanceActive="@style/TextAppearance.WuWa.BottomNavigation"
         app:itemTextAppearanceInactive="@style/TextAppearance.WuWa.BottomNavigation"

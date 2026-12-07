@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Aurora backdrop: a soft violet wash, five drifting light pools and a vignette that keeps
+     foreground text readable over the brightest pool. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="315"
+                android:endColor="@color/wuwa_background_alt"
+                android:startColor="@color/wuwa_background"
+                android:type="linear" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.12"
+                android:centerY="0.06"
+                android:endColor="#00C4B5FD"
+                android:gradientRadius="520dp"
+                android:startColor="@color/wuwa_blob_purple"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.94"
+                android:centerY="0.22"
+                android:endColor="#00A5F3FC"
+                android:gradientRadius="460dp"
+                android:startColor="@color/wuwa_blob_cyan"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.82"
+                android:centerY="0.96"
+                android:endColor="#00FBCFE8"
+                android:gradientRadius="540dp"
+                android:startColor="@color/wuwa_blob_pink"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.36"
+                android:centerY="0.48"
+                android:endColor="#00BFDBFE"
+                android:gradientRadius="430dp"
+                android:startColor="@color/wuwa_blob_blue"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.46"
+                android:centerY="0.78"
+                android:endColor="#0099F6E4"
+                android:gradientRadius="400dp"
+                android:startColor="@color/wuwa_blob_mint"
+                android:type="radial" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:centerX="0.5"
+                android:centerY="0.42"
+                android:endColor="@color/wuwa_vignette"
+                android:gradientRadius="760dp"
+                android:startColor="#00FFFFFF"
+                android:type="radial" />
+        </shape>
+    </item>
+</layer-list>

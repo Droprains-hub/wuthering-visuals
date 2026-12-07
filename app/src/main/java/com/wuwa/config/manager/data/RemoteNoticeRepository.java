@@ -6,6 +6,7 @@ import android.text.TextUtils;
 import androidx.annotation.Nullable;
 
 import org.json.JSONException;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -17,12 +18,16 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Small HTTPS client for the announcement/update manifest. */
 public final class RemoteNoticeRepository {
     private static final int CONNECT_TIMEOUT_MS = 8_000;
     private static final int READ_TIMEOUT_MS = 8_000;
-    private static final int MAX_RESPONSE_BYTES = 128 * 1024;
+    private static final int MAX_RESPONSE_BYTES = 512 * 1024;
     private static final String CACHE_FILE_NAME = "remote_configuration.json";
     private static final String CACHE_META_FILE_NAME = "remote_configuration.meta.json";
     private static final String LEGACY_CACHE_FILE_NAME = "verified_remote_configuration.json";
@@ -290,61 +295,47 @@ public final class RemoteNoticeRepository {
         return output.toString(StandardCharsets.UTF_8.name());
     }
 
-    private static RemoteNoticePayload parse(String json) throws JSONException {
+    static RemoteNoticePayload parse(String json) throws JSONException {
         JSONObject root = new JSONObject(json);
         int schema = root.optInt("schema", 1);
-        if (schema != 1) throw new JSONException("Unsupported announcement schema: " + schema);
-
-        RemoteNoticePayload.Announcement announcement = null;
-        JSONObject announcementJson = root.optJSONObject("announcement");
-        if (announcementJson != null) {
-            boolean legacyShowOnce = announcementJson.optBoolean("show_once", true);
-            JSONObject highlightJson = announcementJson.optJSONObject("highlight");
-            JSONObject actionJson = announcementJson.optJSONObject("action");
-            announcement = new RemoteNoticePayload.Announcement(
-                    announcementJson.optString("id", "").trim(),
-                    announcementJson.optBoolean("enabled", false),
-                    announcementJson.optString("title", "").trim(),
-                    announcementJson.optString("content", "").trim(),
-                    announcementJson.optString("published_at", "").trim(),
-                    announcementJson.optString("display_policy",
-                            legacyShowOnce ? "once" : "every_start").trim(),
-                    announcementJson.optString("type", "normal").trim(),
-                    announcementJson.optString("effective_at", "").trim(),
-                    announcementJson.optString("expires_at", "").trim(),
-                    highlightJson == null ? "" : highlightJson.optString("text", "").trim(),
-                    highlightJson == null ? "primary"
-                            : highlightJson.optString("color", "primary").trim(),
-                    actionJson == null ? "" : actionJson.optString("label", "").trim(),
-                    actionJson == null ? "" : actionJson.optString("url", "").trim(),
-                    actionJson != null && actionJson.optBoolean("confirm", true));
+        if (schema != 1 && schema != 2) {
+            throw new JSONException("Unsupported announcement schema: " + schema);
         }
 
-        RemoteNoticePayload.Update update = null;
-        JSONObject updateJson = root.optJSONObject("update");
-        if (updateJson != null) {
-            boolean legacyForce = updateJson.optBoolean("force", false);
-            update = new RemoteNoticePayload.Update(
-                    updateJson.optBoolean("enabled", true),
-                    updateJson.optBoolean("paused", false),
-                    updateJson.optLong("latest_version_code", 0L),
-                    updateJson.optLong("min_supported_version_code", 0L),
-                    updateJson.optLong("applies_to_min_version_code", 0L),
-                    updateJson.optLong("applies_to_max_version_code", 0L),
-                    updateJson.optString("latest_version_name", "").trim(),
-                    updateJson.optString("title", "").trim(),
-                    updateJson.optString("content", "").trim(),
-                    updateJson.optString("url", "").trim(),
-                    updateJson.optString("mode", legacyForce ? "force" : "optional").trim(),
-                    legacyForce,
-                    updateJson.optString("effective_at", "").trim(),
-                    updateJson.optString("expires_at", "").trim(),
-                    updateJson.optString("release_id", "").trim(),
-                    updateJson.optString("published_at", "").trim(),
-                    updateJson.optLong("apk_size_bytes", 0L),
-                    updateJson.optString("sha256", "").trim(),
-                    updateJson.optString("download_channel", "UC网盘").trim());
+        List<RemoteNoticePayload.Announcement> announcements = new ArrayList<>();
+        List<RemoteNoticePayload.Update> updates = new ArrayList<>();
+        boolean hasCollectionPayload = root.optJSONArray("announcements") != null
+                || root.optJSONArray("releases") != null
+                || root.optJSONArray("update_rules") != null;
+        if (schema == 1 && !hasCollectionPayload) {
+            JSONObject legacyAnnouncement = root.optJSONObject("announcement");
+            if (legacyAnnouncement != null) {
+                // Schema 1 announcements used to auto-open, so preserve that behavior.
+                announcements.add(parseAnnouncement(legacyAnnouncement, 100));
+            }
+            JSONObject legacyUpdate = root.optJSONObject("update");
+            if (legacyUpdate != null) updates.add(parseLegacyUpdate(legacyUpdate));
+        } else {
+            JSONArray announcementArray = root.optJSONArray("announcements");
+            if (announcementArray != null) {
+                for (int index = 0; index < announcementArray.length(); index++) {
+                    JSONObject item = announcementArray.optJSONObject(index);
+                    if (item != null) announcements.add(parseAnnouncement(item, 0));
+                }
+            }
+            updates.addAll(parseRuleUpdates(root));
         }
+        announcements.sort((left, right) -> {
+            int priority = Integer.compare(right.getPriority(), left.getPriority());
+            if (priority != 0) return priority;
+            return right.getPublishedAt().compareTo(left.getPublishedAt());
+        });
+        updates.sort((left, right) -> {
+            int version = Long.compare(
+                    right.getLatestVersionCode(), left.getLatestVersionCode());
+            if (version != 0) return version;
+            return Boolean.compare(right.isForce(), left.isForce());
+        });
 
         RemoteNoticePayload.SecurityMode securityMode = null;
         JSONObject securityJson = root.optJSONObject("security");
@@ -352,8 +343,6 @@ public final class RemoteNoticeRepository {
             securityMode = new RemoteNoticePayload.SecurityMode(
                     securityJson.optString("id", "").trim(),
                     securityJson.optBoolean("enabled", false),
-                    securityJson.optString("mode", "maintenance").trim(),
-                    securityJson.optString("level", "important").trim(),
                     securityJson.optString("title", "").trim(),
                     securityJson.optString("content", "").trim(),
                     securityJson.optString("published_at", "").trim(),
@@ -361,11 +350,141 @@ public final class RemoteNoticeRepository {
                     securityJson.optString("expires_at", "").trim(),
                     securityJson.optString("download_url", "").trim(),
                     securityJson.optBoolean("allow_log_export", true),
-                    securityJson.optBoolean("allow_rotation_recovery", true),
                     securityJson.optLong("min_version_code", 0L),
                     securityJson.optLong("max_version_code", 0L));
         }
-        return new RemoteNoticePayload(schema,
-                root.optString("revision", "").trim(), announcement, update, securityMode);
+        int parsedSchema = hasCollectionPayload ? 2 : schema;
+        return new RemoteNoticePayload(parsedSchema,
+                root.optString("revision", "").trim(), announcements, updates, securityMode,
+                parseOnboarding(root.optJSONObject("onboarding")));
+    }
+
+    private static RemoteNoticePayload.Onboarding parseOnboarding(JSONObject json) {
+        if (json == null) return null;
+        List<RemoteNoticePayload.Onboarding.Page> pages = new ArrayList<>();
+        JSONArray pageArray = json.optJSONArray("pages");
+        if (pageArray != null) {
+            for (int index = 0; index < pageArray.length(); index++) {
+                JSONObject pageJson = pageArray.optJSONObject(index);
+                if (pageJson == null) continue;
+                String body = pageJson.optString("body", "").trim();
+                if (body.isEmpty()) continue;
+                pages.add(new RemoteNoticePayload.Onboarding.Page(
+                        pageJson.optString("title", "").trim(), body));
+            }
+        }
+        if (pages.isEmpty()) return null;
+        return new RemoteNoticePayload.Onboarding(
+                json.optString("id", "").trim(),
+                json.optBoolean("enabled", false),
+                json.optString("display_policy", "first_launch").trim(),
+                json.optString("effective_at", "").trim(),
+                json.optString("expires_at", "").trim(),
+                json.optLong("min_version_code", 0L),
+                json.optLong("max_version_code", 0L),
+                json.optString("title", "").trim(),
+                json.optString("accept_label", "").trim(),
+                json.optBoolean("require_math_challenge", true),
+                pages);
+    }
+
+    private static RemoteNoticePayload.Announcement parseAnnouncement(
+            JSONObject announcementJson, int defaultPriority) {
+        boolean legacyShowOnce = announcementJson.optBoolean("show_once", true);
+        JSONObject highlightJson = announcementJson.optJSONObject("highlight");
+        JSONObject actionJson = announcementJson.optJSONObject("action");
+        return new RemoteNoticePayload.Announcement(
+                announcementJson.optString("id", "").trim(),
+                announcementJson.optBoolean("enabled", false),
+                announcementJson.optString("title", "").trim(),
+                announcementJson.optString("content", "").trim(),
+                announcementJson.optString("published_at", "").trim(),
+                announcementJson.optString("display_policy",
+                        legacyShowOnce ? "once" : "every_start").trim(),
+                announcementJson.optString("effective_at", "").trim(),
+                announcementJson.optString("expires_at", "").trim(),
+                highlightJson == null ? "" : highlightJson.optString("text", "").trim(),
+                highlightJson == null ? "primary"
+                        : highlightJson.optString("color", "primary").trim(),
+                actionJson == null ? "" : actionJson.optString("label", "").trim(),
+                actionJson == null ? "" : actionJson.optString("url", "").trim(),
+                actionJson != null && actionJson.optBoolean("confirm", true),
+                Math.max(0, announcementJson.optInt("priority", defaultPriority)));
+    }
+
+    private static RemoteNoticePayload.Update parseLegacyUpdate(JSONObject updateJson) {
+        boolean legacyForce = updateJson.optBoolean("force", false);
+        return new RemoteNoticePayload.Update(
+                updateJson.optBoolean("enabled", true),
+                updateJson.optBoolean("paused", false),
+                updateJson.optLong("latest_version_code", 0L),
+                updateJson.optLong("min_supported_version_code", 0L),
+                updateJson.optLong("applies_to_min_version_code", 0L),
+                updateJson.optLong("applies_to_max_version_code", 0L),
+                updateJson.optString("latest_version_name", "").trim(),
+                updateJson.optString("title", "").trim(),
+                updateJson.optString("content", "").trim(),
+                updateJson.optString("url", "").trim(),
+                updateJson.optString("mode", legacyForce ? "force" : "optional").trim(),
+                legacyForce,
+                updateJson.optString("effective_at", "").trim(),
+                updateJson.optString("expires_at", "").trim(),
+                updateJson.optString("release_id", "").trim(),
+                updateJson.optString("published_at", "").trim(),
+                updateJson.optLong("apk_size_bytes", 0L),
+                updateJson.optString("sha256", "").trim(),
+                updateJson.optString("download_channel", "UC网盘").trim());
+    }
+
+    private static List<RemoteNoticePayload.Update> parseRuleUpdates(JSONObject root)
+            throws JSONException {
+        Map<String, JSONObject> releases = new HashMap<>();
+        JSONArray releaseArray = root.optJSONArray("releases");
+        if (releaseArray != null) {
+            for (int index = 0; index < releaseArray.length(); index++) {
+                JSONObject release = releaseArray.optJSONObject(index);
+                if (release == null) continue;
+                String id = release.optString("id", "").trim();
+                if (id.isEmpty()) throw new JSONException("Release id is required");
+                if (releases.put(id, release) != null) {
+                    throw new JSONException("Duplicate release id: " + id);
+                }
+            }
+        }
+
+        List<RemoteNoticePayload.Update> updates = new ArrayList<>();
+        JSONArray ruleArray = root.optJSONArray("update_rules");
+        if (ruleArray == null) return updates;
+        for (int index = 0; index < ruleArray.length(); index++) {
+            JSONObject rule = ruleArray.optJSONObject(index);
+            if (rule == null) continue;
+            String releaseId = rule.optString("release_id", "").trim();
+            JSONObject release = releases.get(releaseId);
+            if (release == null) {
+                throw new JSONException("Update rule references missing release: " + releaseId);
+            }
+            boolean force = rule.optBoolean("force", false);
+            updates.add(new RemoteNoticePayload.Update(
+                    rule.optBoolean("enabled", true),
+                    rule.optBoolean("paused", false),
+                    release.optLong("version_code", 0L),
+                    rule.optLong("min_supported_version_code", 0L),
+                    rule.optLong("applies_to_min_version_code", 0L),
+                    rule.optLong("applies_to_max_version_code", 0L),
+                    release.optString("version_name", "").trim(),
+                    release.optString("title", "").trim(),
+                    release.optString("content", "").trim(),
+                    release.optString("url", "").trim(),
+                    rule.optString("mode", force ? "force" : "optional").trim(),
+                    force,
+                    rule.optString("effective_at", "").trim(),
+                    rule.optString("expires_at", "").trim(),
+                    releaseId,
+                    release.optString("published_at", "").trim(),
+                    release.optLong("apk_size_bytes", 0L),
+                    release.optString("sha256", "").trim(),
+                    release.optString("download_channel", "UC网盘").trim()));
+        }
+        return updates;
     }
 }

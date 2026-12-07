@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Skin slots: the two 主题风格 (极光 / MD3) only differ through these references. -->
+    <attr name="wuwaScreenBg" format="reference" />
+    <attr name="wuwaCardBg" format="reference" />
+    <attr name="wuwaCardBgRipple" format="reference" />
+    <attr name="wuwaSchemeBg" format="reference" />
+    <attr name="wuwaPrimaryButtonBg" format="reference" />
+    <attr name="wuwaNavBg" format="reference" />
+    <attr name="wuwaGradientTitle" format="boolean" />
+
+    <!-- Accent slots: 强调色 swaps these four values. -->
+    <attr name="wuwaButtonGradientStart" format="color" />
+    <attr name="wuwaButtonGradientEnd" format="color" />
+    <attr name="wuwaCardEdgeStart" format="color" />
+    <attr name="wuwaCardEdgeEnd" format="color" />
+
+    <declare-styleable name="AdaptiveColumnsLayout">
+        <attr name="splitMinWidth" format="dimension" />
+        <attr name="primaryColumnWidth" format="dimension" />
+    </declare-styleable>
+</resources>
