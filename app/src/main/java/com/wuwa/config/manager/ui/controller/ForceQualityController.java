@@ -15,6 +15,7 @@ import com.wuwa.config.manager.R;
 import com.wuwa.config.manager.data.ConfigRepository;
 import com.wuwa.config.manager.data.OperationException;
 import com.wuwa.config.manager.diagnostics.AppLogger;
+import com.wuwa.config.manager.model.CharacterNames;
 import com.wuwa.config.manager.model.GameServer;
 import com.wuwa.config.manager.ui.CapsuleChoiceGroup;
 import com.wuwa.config.manager.ui.NeonSwitchView;
@@ -43,6 +44,9 @@ public final class ForceQualityController {
         return preferences != null && preferences.getBoolean(KEY_ENABLED, false);
     }
     private static final String KEY_NATIVE_120 = "force_quality_native_120";
+    private static final String KEY_ANTI_FADE = "anti_fade_current";
+    private static final String KEY_ANTI_FADE_GLOBAL = "anti_fade_global";
+    private static final String KEY_ANTI_FADE_CHAR = "anti_fade_char";
     private static final String KEY_FPS_TARGET = "force_quality_target_fps";
     private static final int DEFAULT_FPS = 120;
 
@@ -55,6 +59,8 @@ public final class ForceQualityController {
 
     private NeonSwitchView toggle;
     private NeonSwitchView native120Switch;
+    private NeonSwitchView antiFadeSwitch;
+    private NeonSwitchView antiFadeGlobalSwitch;
     private CapsuleChoiceGroup fpsGroup;
     private MaterialButton fpsCustomButton;
     private int targetFps = DEFAULT_FPS;
@@ -81,9 +87,13 @@ public final class ForceQualityController {
     public void bind(
             NeonSwitchView toggle,
             NeonSwitchView native120Switch,
+            NeonSwitchView antiFadeSwitch,
+            NeonSwitchView antiFadeGlobalSwitch,
             CapsuleChoiceGroup fpsGroup) {
         this.toggle = toggle;
         this.native120Switch = native120Switch;
+        this.antiFadeSwitch = antiFadeSwitch;
+        this.antiFadeGlobalSwitch = antiFadeGlobalSwitch;
         this.fpsGroup = fpsGroup;
         this.fpsCustomButton = fpsGroup == null
                 ? null : fpsGroup.findViewById(R.id.force_quality_fps_custom);
@@ -93,6 +103,12 @@ public final class ForceQualityController {
         toggle.setChecked(preferences.getBoolean(KEY_ENABLED, false));
         if (native120Switch != null) {
             native120Switch.setChecked(preferences.getBoolean(KEY_NATIVE_120, false));
+        }
+        if (antiFadeSwitch != null) {
+            antiFadeSwitch.setChecked(preferences.getBoolean(KEY_ANTI_FADE, false));
+        }
+        if (antiFadeGlobalSwitch != null) {
+            antiFadeGlobalSwitch.setChecked(preferences.getBoolean(KEY_ANTI_FADE_GLOBAL, false));
         }
         targetFps = normalizeFps(preferences.getInt(KEY_FPS_TARGET, DEFAULT_FPS));
         bindFpsSelection();
@@ -117,6 +133,27 @@ public final class ForceQualityController {
                 onNative120Toggled(checked);
             });
         }
+        if (antiFadeSwitch != null) {
+            antiFadeSwitch.setOnCheckedChangeListener((button, checked) -> {
+                if (binding) return;
+                if (!controlsEnabled) {
+                    setSwitchChecked(antiFadeSwitch, !checked);
+                    return;
+                }
+                onAntiFadeToggled(KEY_ANTI_FADE, antiFadeSwitch, checked);
+                if (checked) showCharacterPicker();
+            });
+        }
+        if (antiFadeGlobalSwitch != null) {
+            antiFadeGlobalSwitch.setOnCheckedChangeListener((button, checked) -> {
+                if (binding) return;
+                if (!controlsEnabled) {
+                    setSwitchChecked(antiFadeGlobalSwitch, !checked);
+                    return;
+                }
+                onAntiFadeToggled(KEY_ANTI_FADE_GLOBAL, antiFadeGlobalSwitch, checked);
+            });
+        }
         if (fpsGroup != null) {
             fpsGroup.addOnCapsuleCheckedListener((group, checkedId, isChecked) -> {
                 if (binding || !isChecked) return;
@@ -137,6 +174,8 @@ public final class ForceQualityController {
         controlsEnabled = enabled;
         applyAlpha(toggle, enabled);
         applyAlpha(native120Switch, enabled);
+        applyAlpha(antiFadeSwitch, enabled);
+        applyAlpha(antiFadeGlobalSwitch, enabled);
         if (fpsGroup != null) {
             fpsGroup.setEnabled(enabled);
             for (int index = 0; index < fpsGroup.getChildCount(); index++) {
@@ -155,12 +194,17 @@ public final class ForceQualityController {
         preferences.edit()
                 .putBoolean(KEY_ENABLED, false)
                 .putBoolean(KEY_NATIVE_120, false)
+                .putBoolean(KEY_ANTI_FADE, false)
+                .putBoolean(KEY_ANTI_FADE_GLOBAL, false)
+                .remove(KEY_ANTI_FADE_CHAR)
                 .putInt(KEY_FPS_TARGET, DEFAULT_FPS)
                 .remove("force_quality_hook_mode")
                 .apply();
         binding = true;
         if (toggle != null) toggle.setChecked(false);
         if (native120Switch != null) native120Switch.setChecked(false);
+        if (antiFadeSwitch != null) antiFadeSwitch.setChecked(false);
+        if (antiFadeGlobalSwitch != null) antiFadeGlobalSwitch.setChecked(false);
         targetFps = DEFAULT_FPS;
         bindFpsSelection();
         updateFpsVisibility();
@@ -172,6 +216,8 @@ public final class ForceQualityController {
         destroyed = true;
         if (toggle != null) toggle.setOnCheckedChangeListener(null);
         if (native120Switch != null) native120Switch.setOnCheckedChangeListener(null);
+        if (antiFadeSwitch != null) antiFadeSwitch.setOnCheckedChangeListener(null);
+        if (antiFadeGlobalSwitch != null) antiFadeGlobalSwitch.setOnCheckedChangeListener(null);
         if (fpsGroup != null) fpsGroup.clearOnCapsuleCheckedListeners();
     }
 
@@ -190,7 +236,10 @@ public final class ForceQualityController {
         if (destroyed || toggle == null || !controlsEnabled) return;
         final boolean desired = toggle.isChecked();
         final boolean native120 = native120Enabled();
-        if (!desired && !native120) return;
+        final boolean antiFade = antiFadeEnabled(antiFadeSwitch, KEY_ANTI_FADE);
+        final boolean antiFadeGlobal = antiFadeEnabled(antiFadeGlobalSwitch, KEY_ANTI_FADE_GLOBAL);
+        final String antiFadeChar = preferences.getString(KEY_ANTI_FADE_CHAR, "");
+        if (!desired && !native120 && !antiFade && !antiFadeGlobal) return;
         final int fps = normalizeFps(targetFps);
         String mode = preferences.getString("force_quality_hook_mode",
                 ConfigRepository.HOOK_MODE_EXTREME);
@@ -203,13 +252,16 @@ public final class ForceQualityController {
         GameServer server = host.selectedServer();
         if (server == null || !host.isInstalled(server)) return;
         final String signature = server.getPackageName() + "|" + desired + "|"
-                + modeValue + "|" + native120 + "|" + fps;
+                + modeValue + "|" + native120 + "|" + fps + "|" + antiFade + "|" + antiFadeGlobal
+                + "|" + antiFadeChar;
         if (signature.equals(lastSyncedSignature)) return;
         worker.execute(() -> {
             try {
                 repository.setForceQualityHookEnabled(server, desired);
                 repository.setForceQualityHookMode(server, modeValue);
                 syncFrameRate(server, native120, fps);
+                repository.setAntiFade(server, antiFade, antiFadeGlobal);
+                repository.setAntiFadeCharacter(server, antiFadeChar);
                 lastSyncedSignature = signature;
                 AppLogger.info("ForceQuality", "hook 文件已同步=" + signature);
             } catch (Exception error) {
@@ -429,6 +481,78 @@ public final class ForceQualityController {
         if (native120Switch == null) return;
         binding = true;
         native120Switch.setChecked(checked);
+        binding = false;
+    }
+
+    /** 打开「当前角色」时让用户确认绑定：跟随当前角色，或固定到检测到的这个角色。 */
+    private void showCharacterPicker() {
+        GameServer server = host.selectedServer();
+        if (server == null || !host.isInstalled(server)) return;
+        worker.execute(() -> {
+            String detected = "";
+            java.util.List<String> known = new java.util.ArrayList<>();
+            try {
+                detected = repository.readCurrentCharacter(server);
+                for (String line : repository.readCharacterList(server).split("\\r?\\n")) {
+                    String value = line.trim();
+                    if (!value.isEmpty() && !known.contains(value)) known.add(value);
+                }
+            } catch (OperationException ignored) {
+                // 游戏未运行或文件尚未生成时只提供「跟随当前角色」。
+            }
+            final String className = detected;
+            final java.util.List<String> learned = known;
+            mainHandler.post(() -> presentCharacterPicker(className, learned));
+        });
+    }
+
+    private void presentCharacterPicker(String className, java.util.List<String> learned) {
+        if (destroyed) return;
+        final String follow = "";
+        final String selected = preferences.getString(KEY_ANTI_FADE_CHAR, "");
+        final java.util.List<String> labels = new java.util.ArrayList<>();
+        final java.util.List<String> values = new java.util.ArrayList<>();
+        labels.add(follow.equals(selected)
+                ? activity.getString(R.string.anti_fade_follow_current) + "（当前）"
+                : activity.getString(R.string.anti_fade_follow_current));
+        values.add(follow);
+        java.util.List<String> ordered = new java.util.ArrayList<>();
+        if (!className.isEmpty()) ordered.add(className);
+        for (String item : learned) {
+            if (!item.equals(className)) ordered.add(item);
+        }
+        for (String item : ordered) {
+            String label = CharacterNames.display(item) + "（" + item + "）";
+            labels.add(item.equals(selected) ? label + "（当前）" : label);
+            values.add(item);
+        }
+        new MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.anti_fade_char_title)
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    if (which < 0 || which >= values.size()) return;
+                    preferences.edit().putString(KEY_ANTI_FADE_CHAR, values.get(which)).apply();
+                    lastSyncedSignature = null;
+                    ensureEnabledFile();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void onAntiFadeToggled(String key, NeonSwitchView view, boolean checked) {
+        if (destroyed) return;
+        preferences.edit().putBoolean(key, checked).apply();
+        lastSyncedSignature = null;
+        ensureEnabledFile();
+    }
+
+    private boolean antiFadeEnabled(NeonSwitchView view, String key) {
+        return view != null ? view.isChecked() : preferences.getBoolean(key, false);
+    }
+
+    private void setSwitchChecked(NeonSwitchView view, boolean checked) {
+        if (view == null) return;
+        binding = true;
+        view.setChecked(checked);
         binding = false;
     }
 

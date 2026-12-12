@@ -318,6 +318,8 @@ SettingsPageController.prepareBeforeCreate(preferences);
         forceQualityController.bind(
                 findViewById(R.id.force_quality_switch),
                 findViewById(R.id.force_quality_120_switch),
+                findViewById(R.id.anti_fade_switch),
+                findViewById(R.id.anti_fade_global_switch),
                 findViewById(R.id.force_quality_fps_group));
         qualityParameterController = new QualityParameterController(
                 this,

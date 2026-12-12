@@ -705,6 +705,8 @@ static int install_ui_spoof() {
     return count;
 }
 
+#include "anti_fade.h"
+
 static bool install_tick_hook() {
     if (!g_base) { state("tick: no base"); return false; }
     void* tick = (void*)(g_base + OFF_ENGINELOOP_TICK);
@@ -866,6 +868,7 @@ extern "C" void tick_cb() {
     int n = g_tick_calls.fetch_add(1);
     if ((n & 7) != 0) return;
 
+    anti_fade::update();
     bool enabled = read_enabled_flag();
     if (enabled != g_enabled.load()) {
         g_enabled.store(enabled);
@@ -979,6 +982,7 @@ Java_com_wuwa_config_manager_hook_MainHook_setConfigPaths(
         }
     }
 
+    anti_fade::preparePaths(g_statePath);
     if (g_started.exchange(true)) return;
     std::thread([] {
         state("worker start pid=%d", (int)getpid());

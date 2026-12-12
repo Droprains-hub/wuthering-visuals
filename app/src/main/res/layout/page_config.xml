@@ -512,6 +512,48 @@
                         </com.wuwa.config.manager.ui.CapsuleChoiceGroup>
 
                         <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/TextAppearance.WuWa.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/anti_fade_current_switch" />
+
+                            <com.wuwa.config.manager.ui.NeonSwitchView
+                                android:id="@+id/anti_fade_switch"
+                                android:layout_width="54dp"
+                                android:layout_height="30dp"
+                                android:layout_marginStart="12dp"
+                                android:contentDescription="@string/anti_fade_current_switch" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="46dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/TextAppearance.WuWa.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/anti_fade_global_switch" />
+
+                            <com.wuwa.config.manager.ui.NeonSwitchView
+                                android:id="@+id/anti_fade_global_switch"
+                                android:layout_width="54dp"
+                                android:layout_height="30dp"
+                                android:layout_marginStart="12dp"
+                                android:contentDescription="@string/anti_fade_global_switch" />
+                        </LinearLayout>
+
+                        <LinearLayout
                             android:id="@+id/performance_params_container"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"

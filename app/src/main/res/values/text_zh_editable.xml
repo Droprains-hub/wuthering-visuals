@@ -209,6 +209,10 @@
     <string name="hook_switch_extreme">强制启用极致画质</string>
     <string name="hook_switch_limit">强制启用极限画质</string>
     <string name="hook_native_120_switch">原生帧率设置</string>
+    <string name="anti_fade_current_switch">反虚化（当前角色）</string>
+    <string name="anti_fade_global_switch">反虚化（全局）</string>
+    <string name="anti_fade_char_title">选择角色</string>
+    <string name="anti_fade_follow_current">跟随当前角色</string>
     <string name="lsp_hook_active">LSPosed 已激活</string>
     <string name="lsp_hook_inactive">LSPosed 未激活</string>
     <string name="lsp_hook_checking">正在检测…</string>

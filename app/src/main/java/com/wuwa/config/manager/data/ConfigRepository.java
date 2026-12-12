@@ -36,6 +36,11 @@ public final class ConfigRepository {
     public static final String HOOK_PARAMS_FILE = "params.txt";
     public static final String HOOK_STATE_FILE = "state.txt";
     public static final String HOOK_NATIVE_120_FILE = "native120";
+    public static final String HOOK_ANTI_FADE_FILE = "anti_fade";
+    public static final String HOOK_ANTI_FADE_GLOBAL_FILE = "anti_fade_global";
+    public static final String HOOK_ANTI_FADE_CHAR_FILE = "anti_fade_char";
+    public static final String HOOK_CURRENT_CHAR_FILE = "current_char";
+    public static final String HOOK_CHAR_LIST_FILE = "char_list";
     public static final String HOOK_TARGET_FPS_FILE = "targetfps";
     public static final String HOOK_MODE_EXTREME = "extreme";
     public static final String HOOK_MODE_LIMIT = "limit";
@@ -377,6 +382,62 @@ public final class ConfigRepository {
                 "[ \"$VALUE\" = \"" + value + "\" ] || { " +
                 "echo WUWA_HOOK_VERIFY_FAILED >&2; exit 92; }\n";
         execute(script, null, NORMAL_TIMEOUT_SECONDS, "写入画质档位");
+    }
+
+    /** Publishes both anti fade switches; the payload re-reads them while the game runs. */
+    public void setAntiFade(GameServer server, boolean currentCharacter, boolean global)
+            throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        execute(antiFadeScript(directory, currentCharacter, global), null, NORMAL_TIMEOUT_SECONDS,
+                "写入反虚化开关");
+    }
+
+    static String antiFadeScript(String directory, boolean currentCharacter, boolean global) {
+        return "DIR=" + q(directory) + "\n"
+                + "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n"
+                + """
+                write_flag() {
+                  printf '%s' "$2" > "$DIR/$1" || { echo "WUWA_HOOK_WRITE_FAILED:$1" >&2; exit 91; }
+                  chmod a+r "$DIR/$1" 2>/dev/null || true
+                  [ "$(cat "$DIR/$1")" = "$2" ] || { echo "WUWA_HOOK_VERIFY_FAILED:$1" >&2; exit 92; }
+                }
+                """
+                + "write_flag " + HOOK_ANTI_FADE_FILE + " " + (currentCharacter ? "1" : "0") + "\n"
+                + "write_flag " + HOOK_ANTI_FADE_GLOBAL_FILE + " " + (global ? "1" : "0") + "\n";
+    }
+
+    /** Empty value means the payload follows whichever character the player controls. */
+    public void setAntiFadeCharacter(GameServer server, String className) throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String value = className == null || className.trim().isEmpty() ? "-" : className.trim();
+        if (value.length() > 63) throw new OperationException("角色标识过长");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String script = "DIR=" + q(directory) + "\n"
+                + "mkdir -p \"$DIR\" || { echo WUWA_HOOK_DIR_FAILED >&2; exit 90; }\n"
+                + "printf '%s' " + q(value) + " > \"$DIR/" + HOOK_ANTI_FADE_CHAR_FILE + "\" "
+                + "|| { echo WUWA_HOOK_WRITE_FAILED >&2; exit 91; }\n"
+                + "chmod a+r \"$DIR/" + HOOK_ANTI_FADE_CHAR_FILE + "\" 2>/dev/null || true\n";
+        execute(script, null, NORMAL_TIMEOUT_SECONDS, "写入反虚化角色");
+    }
+
+    /** Class names the payload has seen so far, oldest first. */
+    public String readCharacterList(GameServer server) throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String script = "cat " + q(directory + "/" + HOOK_CHAR_LIST_FILE) + " 2>/dev/null || true\n";
+        return execute(script, null, NORMAL_TIMEOUT_SECONDS, "读取角色清单").getStdout();
+    }
+
+    /** Reads the class name the payload published for the controlled character. */
+    public String readCurrentCharacter(GameServer server) throws OperationException {
+        if (server == null) throw new OperationException("未选择游戏服务器");
+        String directory = server.getFilesDirectory() + "/" + HOOK_DIRECTORY_NAME;
+        String script = "cat " + q(directory + "/" + HOOK_CURRENT_CHAR_FILE)
+                + " 2>/dev/null || true\n";
+        ShellResult result = execute(script, null, NORMAL_TIMEOUT_SECONDS, "读取当前角色");
+        String value = result.getStdout().trim();
+        return value.length() > 63 ? value.substring(0, 63) : value;
     }
 
     /** Writes the frame-rate target before publishing the switch read by the game. */

@@ -79,8 +79,8 @@ android {
         targetSdk 36
         // versionName may restart at 1.0 for the stable release, but Android
         // requires versionCode to stay above every previously distributed beta.
-        versionCode 3861
-        versionName '3.8.6.1'
+        versionCode 3862
+        versionName '3.8.6.2'
         buildConfigField 'int', 'PRESET_REVISION', '1'
         // Public source contains no production server address. CI/release machines inject it
         // through WUWA_NOTICE_ENDPOINT or local.properties (wuwa.notice.endpoint).
